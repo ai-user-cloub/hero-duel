@@ -1,0 +1,44 @@
+{
+  "berserker": [
+    "blood_coin",
+    "blood_axe",
+    "twin_blades",
+    "healing_charm"
+  ],
+  "sentinel": [
+    "padded_armour",
+    "buckler",
+    "mirror_shield",
+    "scouts_lens"
+  ],
+  "duelist": [
+    "twin_blades",
+    "piercing_spear",
+    "buckler",
+    "mirror_shield"
+  ],
+  "trickster": [
+    "scouts_lens",
+    "shield",
+    "counter_charm",
+    "healing_charm"
+  ],
+  "alchemist": [
+    "blood_coin",
+    "whisky_flask",
+    "healing_charm",
+    "counter_charm"
+  ],
+  "seer": [
+    "merchants_seal",
+    "scholars_tome",
+    "scouts_lens",
+    "counter_charm"
+  ],
+  "quartermaster": [
+    "merchants_seal",
+    "scouts_lens",
+    "blood_coin",
+    "shield"
+  ]
+}
