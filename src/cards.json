@@ -75,7 +75,7 @@
       "name": "Seer",
       "category": "hero",
       "max_hp": 6,
-      "rules": "Once on your turn, name a printed shared-deck card. If your opponent has it, they discard one copy and lose 1 HP. If they have none, you lose 1 HP.",
+      "rules": "When you declare an Attack, predict whether your opponent will block it. If you’re right, draw two cards after the Attack resolves.",
       "art": "art/heroes/seer.png",
       "copies": 1
     },
@@ -387,7 +387,7 @@
     "Powerful Dodge counts as one Dodge. Its theft triggers against Attacks, not Borrow.",
     "Whisky's +1 Attack damage lasts through the current turn; multiple copies stack.",
     "All seal durations use the affected opponent's next turn as the timing reference.",
-    "Seer checks the opponent’s printed hand cards. A correct guess discards one matching copy before the HP loss and any emergency healing.",
+    "Seer predicts on every Attack, including Twin Blades. A block requires all the needed Dodges. Draw for a correct prediction after resolving all effects of the Attack.",
     "Berserker chooses a bonus for each Attack. Multiple effects requiring two Dodges still require two in total.",
     "Quartermaster may trade only hand cards and equipment they both own and have equipped. Traded items go back to their owner’s face-up reserve."
   ],

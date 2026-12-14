@@ -30,7 +30,7 @@ Six starting HP; four opening cards; draw two per turn; five-card limit at end o
 Disarm returns equipment to its original owner's reserve. Shield prevents an event of exactly one HP loss, but cannot pay HP costs. Borrow always returns equipment at the end of the current turn, including through Purchase Seal.
 A Powerful Dodge steals when used against an Attack; it does not steal against Borrow. A stolen Dodge can be used as the second response to a Powerful Attack.
 A Duelist recovers one physical card from a combined Twin Blades Attack or Buckler Dodge.
-Seer may name a printed shared-deck card once on their turn. A hit discards one matching copy before the opponent loses 1 HP. A miss costs Seer 1 HP. Shield and emergency healing resolve normally.
+When Seer declares an Attack, including Twin Blades, predict whether the opponent will block it. A correct prediction draws two cards after the Attack resolves. A block requires all the needed Dodges.
 Berserker chooses +1 damage or a two-Dodge requirement on every Attack, including Twin Blades. Multiple two-Dodge effects still require two.
 Quartermaster may trade any mixture of hand cards and their own equipped items once on their turn. Each selection draws one card. Traded gear returns face up to its reserve and can be equipped again with Purchase. Borrowed items and secret reserves are ineligible.
 Card-triggered equipment must already be equipped when that tactic is played to count toward Scholar's Tome.
@@ -49,7 +49,7 @@ node --test tests/*.test.cjs
 
 ## Verification
 Automated tests cover key rules, all forty-nine AI hero matchups, card conservation and self-contained HTML export.
-Browser checks covered the Berserker attack choice and Seer guess on an ordinary deal. A separate test deal exercised the six victory screens, both recovery choices, the saved unlock after reloading, and a mixed exchange of Heal and an equipped Blood Coin. The player’s health, hand and controls stayed visible during a Seer guess at 390 × 844 and 320 × 568.
+Browser checks covered the Berserker attack choice on an ordinary deal. A separate test deal exercised the six victory screens, both recovery choices, the saved unlock after reloading, and a mixed exchange of Heal and an equipped Blood Coin.
 Phone viewport checks of the artwork and battle controls covered 320 × 568, 360 × 740, 375 × 667, 390 × 690, 390 × 844, 414 × 896, 430 × 932, 667 × 375 and 844 × 390. A separate empty-hand deal exercised the enemy turn, damage messages and final recap on the smallest screen.
 The prototype runs locally against an AI opponent.
 

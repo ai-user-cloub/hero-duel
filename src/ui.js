@@ -3,7 +3,7 @@
 "use strict";
 const app=document.getElementById("app"),dialog=document.getElementById("dialog"),toastEl=document.getElementById("toast");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const BLURBS={berserker:"Choose +1 damage or two Dodges for each Attack.",sentinel:"Draw or steal after taking damage.",duelist:"Recover cards from blocked Attacks.",trickster:"Take 1 damage to swap entire hands.",alchemist:"Exchange Heal and Whisky uses, then draw.",seer:"Name a card in the opponent’s hand and wager 1 HP.",quartermaster:"Exchange hand cards and equipped gear for fresh draws."};
+const BLURBS={berserker:"Choose +1 damage or two Dodges for each Attack.",sentinel:"Draw or steal after taking damage.",duelist:"Recover cards from blocked Attacks.",trickster:"Take 1 damage to swap entire hands.",alchemist:"Exchange Heal and Whisky uses, then draw.",seer:"Predict whether your Attack will be blocked. Draw 2 cards if you’re right.",quartermaster:"Exchange hand cards and equipped gear for fresh draws."};
 const heroBy=Object.fromEntries(DATA.heroes.map(c=>[c.slug,c])),gearBy=Object.fromEntries(DATA.equipment.map(c=>[c.slug,c]));
 let setup={step:1,mode:"duel",hero:"berserker",gear:[...PRESETS.berserker],opponent:"random",focus:"blood_coin"},game=null,busy=false,selected=null,pending=null,epoch=0,muted=true,toastTimer=null;
 try{muted=localStorage.getItem("heroDuelMuted")!=="false";}catch(e){}
@@ -284,9 +284,9 @@ function responseMarkup(){
  if(gearPrompt(key,meta))return gearOptions(options);
  const subtitle=key==="counter"?"":key==="dodge"&&meta.attack?meta.damage+" damage · "+meta.needed+" Dodge"+(meta.needed===1?"":"s")+" needed.":meta.subtitle;
  const current=game.log.findLast(l=>l.action&&l.turn===game.turnNo);
- const context=meta.context||((!["seer_guess","exchange","berserker"].includes(key)&&current)?(current.action.actor===0?'Your play':'Opponent’s play')+' · '+current.action.title:'Turn '+game.turnNo);
+ const context=meta.context||((!["exchange","berserker"].includes(key)&&current)?(current.action.actor===0?'Your play':'Opponent’s play')+' · '+current.action.title:'Turn '+game.turnNo);
  return '<div class="response-lead"><small>'+esc(context)+'</small><h3 id="responseTitle">'+esc(meta.title||"Choose a response")+'</h3>'+(subtitle?'<p>'+esc(subtitle)+'</p>':'')+'</div>'+
-  '<div class="response-options '+(key==="seer_guess"||meta.multiple?"card-picks":key==="berserker"?"attack-options":"")+'">'+options.map((o,n)=>{
+  '<div class="response-options '+(meta.multiple?"card-picks":key==="berserker"?"attack-options":"")+'">'+options.map((o,n)=>{
    const art=o.art||(o.card?'shared_'+o.card.type:o.item?gearBy[o.item.slug].id:null);
    const desc=meta.multiple?(o.item?"Equipped":"Hand"):o.detail||(o.item?gearBy[o.item.slug].rules:"");
    const chosen=meta.multiple&&pending.marked.has(o.id);
@@ -302,7 +302,7 @@ function renderRecord(){
  const record=document.getElementById("recordList");
  const panel=record.closest(".chronicle");
  panel.classList.toggle("has-choice",showingChoice);
- panel.classList.toggle("card-selection",showingChoice&&(pending.meta.multiple||["seer_guess","equip","target_equipment","berserker"].includes(pending.key)));
+ panel.classList.toggle("card-selection",showingChoice&&(pending.meta.multiple||["equip","target_equipment","berserker"].includes(pending.key)));
  record.setAttribute("aria-label",historyOpen?"Turn-by-turn battle history":preview?"Card details and recent plays":"Recent plays");
  document.getElementById("responseArea").hidden=!showingChoice;
  document.getElementById("responseArea").setAttribute("aria-labelledby",gearTitle?"recordTitle":"responseTitle");
@@ -391,7 +391,7 @@ function renderGame(){
   }
   buttons.push('<button class="btn end-btn" id="endTurnBtn" data-table="end" '+(allowed?'':'disabled')+'>End turn</button>');
  }
- const ability=allowed&&actions.find(a=>["seer","exchange","trickster"].includes(a.kind));
+ const ability=allowed&&actions.find(a=>["exchange","trickster"].includes(a.kind));
  let heroAction="";
  if(ability){
   const trigger=ability.kind==="trickster"?'data-table="swap"':'data-ability="'+ability.kind+'"';

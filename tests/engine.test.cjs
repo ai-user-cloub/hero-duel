@@ -5,7 +5,7 @@ function base(i,key,opts){
  if(key==="rescue")return opts.find(o=>o.healMode)||opts.find(o=>o.id==="die");
  return opts.find(o=>o.id===ids[key])||opts[0];
 }
-async function fixture({h0="seer",h1="seer",decide=base}={}){
+async function fixture({h0="trickster",h1="trickster",decide=base}={}){
  const g=new Game(DATA,{rng:seeded(819),decide,challengeCleared:true});
  await g.setup(h0,["blood_coin","blood_axe","twin_blades","buckler"],h1,["padded_armour","shield","mirror_shield","counter_charm"],[true,true]);return g;
 }
@@ -107,50 +107,75 @@ test("Whisky, converted healing and emergency cards identify the actual last pla
  assert.equal(g.log.filter(e=>e.turn===g.turnNo&&e.action).length,1);
 });
 
-test("Seer names from the full shared deck, discards one exact match and spends the ability once",async()=>{
- let presented=[],decisions=[];
- const g=await fixture({h1:"sentinel",decide:(i,k,o)=>{
-  decisions.push(k);
-  if(k==="seer_guess"){presented=o.map(x=>x.id);return "dodge";}
-  return base(i,k,o);
+test("Seer predicts before the defender chooses and draws two only for a correct prediction",async()=>{
+ for(const blocked of [true,false])for(const prediction of ["blocked","through"]){
+  const decisions=[],draws=[];
+  const g=await fixture({h0:"seer",decide:(i,k,options,meta,game)=>{
+   decisions.push(k);
+   assert.equal(game.players[0].hand.length,0);
+   if(k==="seer_predict"){
+    assert.equal(i,0);
+    assert.equal(game.lastPlay.mode,"attack");
+    assert.deepEqual(options.map(o=>o.id),["blocked","through"]);
+    return prediction;
+   }
+   assert.equal(i,1);
+   return options.find(o=>blocked?o.dodge:o.id==="hit");
+  }});
+  hands(g,["counter"],["dodge"]);
+  g.onChange=event=>{
+   if(event.kind==="draw")draws.push([event.player,event.count,g.players[1].hp,g.discard.length]);
+  };
+  assert.ok(!g.actions(0).some(a=>a.kind==="seer"));
+  await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});
+  const correct=(prediction==="blocked")===blocked;
+  const expectedHp=blocked?6:5;
+  assert.deepEqual(decisions,["seer_predict","dodge"]);
+  assert.deepEqual(draws,correct?[[0,2,expectedHp,blocked?2:1]]:[]);
+  assert.deepEqual(g.players.map(p=>p.hp),[6,expectedHp]);
+  assert.equal(g.players[0].hand.length,correct?2:0);
+ }
+});
+test("Seer counts a partly dodged Powerful Attack as getting through even when Shield prevents the loss",async()=>{
+ const g=await fixture({h0:"seer",decide:(i,k,options,meta)=>{
+  if(k==="seer_predict"){assert.equal(meta.needed,2);return "through";}
+  if(k==="dodge")return options.find(o=>o.dodge);
+  if(k==="shield")return "yes";
+  return base(i,k,options);
  }});
- assert.deepEqual(decisions,[]);
- hands(g,["counter"],["powerful_dodge","dodge","dodge"]);
- await g.act(0,{kind:"seer"});
- assert.deepEqual(presented,[...DATA.shared_deck.map(d=>d.slug),"cancel"]);
- assert.deepEqual(g.players[1].hand.map(c=>c.type),["powerful_dodge","dodge"]);
- assert.equal(g.discard.length,1);assert.deepEqual(g.players.map(p=>p.hp),[6,5]);
- assert.deepEqual(decisions,["seer_guess"]);
- await assert.rejects(()=>g.act(0,{kind:"seer"}),/unavailable/);
- await g.endTurn(0);assert.ok(!g.actions(0).some(a=>a.kind==="seer"));
- await g.endTurn(1);assert.ok(g.actions(0).some(a=>a.kind==="seer"));
+ hands(g,["powerful_attack"],["dodge"]);
+ const shield=equip(g,1,"shield");
+ g.onChange=event=>{if(event.kind==="draw")assert.equal(shield.equippedTo,null);};
+ await g.act(0,{kind:"powerful",uid:uid(g,0,"powerful_attack")});
+ assert.equal(g.players[1].hp,6);
+ assert.equal(g.players[0].hand.length,2);
 });
-test("Seer's missed guess costs the guessing hero one HP and can trigger a rescue or defeat",async()=>{
- for(const rescue of [true,false]){
-  const g=await fixture({decide:(i,k,o)=>k==="seer_guess"?"dodge":base(i,k,o)});
-  hands(g,rescue?["whisky"]:[],["powerful_dodge"]);
-  g.players[0].hp=1;await g.act(0,{kind:"seer"});
-  assert.equal(g.players[1].hp,6);assert.equal(g.players[1].hand.length,1);
-  assert.equal(g.players[0].hp,rescue?1:0);assert.equal(g.over,!rescue);
-  if(!rescue)assert.equal(g.winner,1);
+test("Seer predicts again for Twin Blades and draws even after the winning Attack",async()=>{
+ let predictions=0;
+ const g=await fixture({h0:"seer",decide:(i,k,options)=>{
+  if(k==="seer_predict"){predictions++;return "through";}
+  return base(i,k,options);
+ }});
+ hands(g,["counter","purchase","resupply"],[]);
+ g.players[1].hp=2;
+ const twin=equip(g,0,"twin_blades");
+ await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});
+ assert.equal(g.players[0].hand.length,4);
+ await g.act(0,{kind:"twin",item:twin.uid});
+ assert.equal(predictions,2);
+ assert.equal(g.players[0].hand.length,4);
+ assert.equal(g.winner,0);
+});
+test("Seer's AI predicts using public hand size, the Dodge requirement and Buckler",async()=>{
+ const g=await fixture({h0:"seer"});
+ const options=[{id:"blocked"},{id:"through"}];
+ for(const hand of [["dodge","powerful_dodge","heal","whisky"],["purchase","counter","attack_seal","whisky"]]){
+  hands(g,["heal"],hand);
+  assert.equal(g.aiChoose(0,"seer_predict",options,{needed:1}).id,"blocked");
+  assert.equal(g.aiChoose(0,"seer_predict",options,{needed:2}).id,"through");
  }
-});
-test("Seer discards the named Heal before emergency healing; a second copy can rescue the opponent",async()=>{
- for(const heals of [1,2]){
-  const g=await fixture({decide:(i,k,o)=>k==="seer_guess"?"heal":base(i,k,o)});
-  hands(g,[],Array(heals).fill("heal"));g.players[1].hp=1;await g.act(0,{kind:"seer"});
-  assert.equal(g.over,heals===1);assert.equal(g.discard.filter(c=>c.type==="heal").length,heals);
-  assert.equal(g.players[1].hp,heals===1?0:1);
- }
-});
-test("Seer can back out and the AI estimate uses only visible information",async()=>{
- const g=await fixture({decide:(i,k,o)=>k==="seer_guess"?"cancel":base(i,k,o)});
- hands(g,["heal"],["purchase","purchase","dodge"]);const observed=g.bestGuess(0);
- await g.act(0,{kind:"seer"});assert.equal(g.players[0].hp,6);assert.equal(g.moves,0);
- assert.ok(g.actions(0).some(a=>a.kind==="seer"));
- hands(g,["heal"],["counter","attack_seal","whisky"]);assert.deepEqual(g.bestGuess(0),observed);
- assert.equal(g.bestGuess(0).type,"dodge");assert.ok(observed.chance>0&&observed.chance<1);
- hands(g,["heal","dodge"],["counter","attack_seal","whisky"]);assert.equal(g.bestGuess(0).type,"purchase");
+ equip(g,1,"buckler");
+ assert.equal(g.aiChoose(0,"seer_predict",options,{needed:2}).id,"blocked");
 });
 test("Berserker's two-Dodge stance has normal damage; one Dodge is partial, two block",async()=>{
  for(const count of [1,2]){

@@ -90,7 +90,7 @@ class Game{
   if(key==="curse")return options.find(o=>o.heal)||pick("damage");
   if(key==="rescue")return [...options].filter(o=>o.healMode).sort((a,b)=>(b.converted?2:0)-(a.converted?2:0))[0]||pick("die");
   if(key==="lens")return pick("yes");
-  if(key==="seer_guess")return pick(this.bestGuess(i).type);
+  if(key==="seer_predict")return pick(this.predictBlock(i,meta.needed)?"blocked":"through");
   if(key==="berserker"){
    const harderBlock=meta.needed===1&&opp.hand.length>0&&(opp.hp<=meta.damage||meta.damage>=2||opp.hand.length>=4||this.has(1-i,"buckler"));
    return pick(harderBlock?"two_dodges":"extra_damage");
@@ -356,6 +356,13 @@ class Game{
    damage,needed:need,summary:stanceText+"Attacked for "+damage+" damage"+defenseText,art:twin?this.gearDefs.twin_blades.id:"shared_"+spent[0].type
   });
   this.emit("attack",{player:i});
+  let prediction=null;
+  if(p.hero==="seer"){
+   prediction=await this.choose(i,"seer_predict",[
+    {id:"blocked",label:"Blocked"},
+    {id:"through",label:"Gets through"}
+   ],{title:"Will the Attack be blocked?",subtitle:need+" Dodge"+(need===1?"":"s")+" needed. A correct prediction draws 2 cards.",needed:need});
+  }
   const defence=await this.dodge(1-i,need,{attack:true,borrow:false,damage,attacker:i});
   this.finish(spent);this.finish(defence.cards);
   if(defence.blocked){
@@ -372,6 +379,11 @@ class Game{
     this.mark(e,"mirror");const chosen=await this.pickCards(i,1,"Mirror Shield: discard one card");this.discardHand(i,chosen);this.note("Mirror Shield forces a discard.");
    }
   }else await this.damage(1-i,damage,{attack:true,source:i});
+  if(prediction){
+   const correct=(prediction.id==="blocked")===defence.blocked;
+   this.note(correct?"Seer’s prediction was correct.":"Seer’s prediction missed.");
+   if(correct)this.draw(i,2);
+  }
   this.assertIntegrity();this.emit();
  }
  async playTactic(i,uid){
@@ -425,30 +437,25 @@ class Game{
   for(const e of this.held(i,"whisky_flask"))if(!this.used(e,"flask")){this.mark(e,"flask");this.note("Whisky Flask granted an extra draw.");this.draw(i,1);}
   if(converted)this.draw(i,1);this.emit();
  }
- // Deduct only visible cards. The remaining pool contains the opponent's hand and the unknown deck.
- bestGuess(i){
-  const unseen=new Map(this.data.shared_deck.map(d=>[d.slug,d.copies]));
-  for(const c of [...this.players[i].hand,...this.discard])unseen.set(c.type,unseen.get(c.type)-1);
-  let type=null,count=-1,total=0;
-  for(const [slug,n] of unseen){total+=n;if(n>count){type=slug;count=n;}}
-  let miss=1;
-  for(let n=0;n<this.players[1-i].hand.length&&miss>0&&n<total;n++)miss*=Math.max(0,total-count-n)/(total-n);
-  return {type,chance:1-miss};
- }
- async guessCard(i){
-  const options=this.data.shared_deck.map(def=>({id:def.slug,label:def.name,art:def.id}));
-  options.push({id:"cancel",label:"Cancel"});
-  const choice=await this.choose(i,"seer_guess",options,{title:"Name a card in the opponent’s hand",subtitle:"A hit costs them the card and 1 HP. A miss costs you 1 HP."});
-  if(choice.id==="cancel")return false;
-  this.players[i].heroUsed=this.turnNo;
-  const opponent=1-i,match=this.players[opponent].hand.find(c=>c.type===choice.id);
-  this.actionNote(i,"Seer · "+choice.label,this.heroDefs.seer.id,this.name(i)+" guessed "+choice.label+".",false);
-  if(match){
-   this.discardHand(opponent,[match.uid]);
-   this.note("Correct guess. "+this.name(opponent)+" discarded one "+choice.label+".");
-  }else this.note("No matching "+choice.label+" was in "+(opponent===0?"your hand.":"the opponent’s hand."));
-  await this.damage(match?opponent:i,1,{loss:true,source:i});
-  return true;
+ predictBlock(i,needed){
+  const opponent=1-i,handSize=this.players[opponent].hand.length;
+  // Each Dodge made with Buckler costs one extra card.
+  const required=this.has(opponent,"buckler")?Math.max(0,2*needed-handSize):needed;
+  if(handSize<needed)return false;
+  if(required===0)return true;
+
+  // Estimate how many Dodge cards are in hand using only visible cards and pile sizes.
+  const visible=[...this.players[i].hand,...this.discard,...this.limbo];
+  const dodges=this.defs.dodge.copies+this.defs.powerful_dodge.copies-visible.filter(c=>c.type==="dodge"||c.type==="powerful_dodge").length;
+  const unseen=this.deck.length+handSize;
+  let zeroDodges=1,oneDodge=0;
+  for(let n=0;n<handSize;n++){
+   const remaining=unseen-n;
+   oneDodge=(oneDodge*Math.max(0,remaining-dodges+1)+zeroDodges*dodges)/remaining;
+   zeroDodges*=Math.max(0,remaining-dodges)/remaining;
+  }
+  const insufficient=zeroDodges+(required===2?oneDodge:0);
+  return insufficient<=0.5;
  }
  exchangeOptions(i){
   const cards=this.players[i].hand.map(card=>({id:card.uid,label:this.defs[card.type].name,card}));
@@ -514,7 +521,6 @@ class Game{
   }
   if(p.heroUsed!==this.turnNo){
    if(p.hero==="trickster")out.push({kind:"trickster",label:"Swap hands"});
-   if(p.hero==="seer")out.push({kind:"seer",label:"Guess a card"});
    if(p.hero==="quartermaster"&&this.exchangeOptions(i).length)out.push({kind:"exchange",label:"Exchange cards"});
   }
   return out;
@@ -530,7 +536,6 @@ class Game{
   else if(a.kind==="coin"){const e=this.items.find(x=>x.uid===a.item);this.mark(e,"coin");this.actionNote(i,"Blood Coin",this.gearDefs.blood_coin.id,this.name(i)+" used Blood Coin.",false);this.payHp(i,1);this.draw(i,2);this.moves++;}
   else if(a.kind==="axe"){const e=this.items.find(x=>x.uid===a.item);this.mark(e,"axe");this.actionNote(i,"Blood Axe",this.gearDefs.blood_axe.id,this.name(i)+" used Blood Axe.",false);this.payHp(i,1);p.axeBonus++;this.note("The next Attack gains +1 damage.");this.moves++;}
   else if(a.kind==="twin"){const ids=await this.pickCards(i,2,"Twin Blades: choose two cards for an extra Attack");await this.attack(i,ids,{twin:true,twinItemId:a.item});}
-  else if(a.kind==="seer"){if(!await this.guessCard(i))return;}
   else if(a.kind==="exchange"){if(!await this.exchangeCards(i))return;}
   else if(a.kind==="trickster"){p.heroUsed=this.turnNo;this.actionNote(i,"Trickster",this.heroDefs.trickster.id,this.name(i)+" used the Trickster ability.",false);const d=await this.damage(i,1,{source:i});if(!this.over&&d.amount>0){[p.hand,this.players[1-i].hand]=[this.players[1-i].hand,p.hand];this.note("The two heroes exchanged hands.");}this.moves++;}
   if(this.moves===beforeMoves)this.moves++;
@@ -547,11 +552,6 @@ class Game{
   if(a.kind==="coin")return p.hp>=3&&p.hand.length<9?27:p.hp===2&&p.hand.some(x=>x.type==="heal")&&!this.seal(i,"heal")?16:0;
   if(a.kind==="axe")return attackOK&&p.hand.length&&p.hp>=3?22:0;
   if(a.kind==="twin")return 12+damage*1.5+(damage>=opp.hp?12:0);
-  if(a.kind==="seer"){
-   const chance=this.bestGuess(i).chance;
-   const threshold=p.hp===1?0.75:p.hp===2?0.55:0.32;
-   return opp.hand.length&&chance>=threshold?16+chance*5:0;
-  }
   if(a.kind==="exchange")return this.exchangePlan(i,this.exchangeOptions(i)).length?18:0;
   if(a.kind==="trickster")return p.hp>=2&&opp.hand.length>=p.hand.length+2?34:0;
   if(a.kind==="tactic"){
