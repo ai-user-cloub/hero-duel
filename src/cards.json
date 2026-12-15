@@ -97,7 +97,7 @@
       "slug": "blood_coin",
       "name": "Blood Coin",
       "category": "equipment",
-      "rules": "Once on your turn, pay 1 HP to draw 2 cards. Requires at least 2 HP.",
+      "rules": "Once on your turn, pay 1 HP to draw 2 cards. You may disarm Shield to prevent that HP loss and still draw. Requires at least 2 HP.",
       "art": "art/equipment/blood_coin.png",
       "copies_per_player": 1
     },
@@ -117,6 +117,15 @@
       "category": "equipment",
       "rules": "Once on your turn, discard two cards together to make one additional basic Attack.",
       "art": "art/equipment/twin_blades.png",
+      "copies_per_player": 1
+    },
+    {
+      "id": "equipment_ninja_star",
+      "slug": "ninja_star",
+      "name": "Ninja Star",
+      "category": "equipment",
+      "rules": "On your turn, discard this equipped item and one hand card to make an additional basic Attack. The item is spent for the duel or Challenge run.",
+      "art": "art/equipment/ninja_star.png",
       "copies_per_player": 1
     },
     {
@@ -214,7 +223,7 @@
       "slug": "shield",
       "name": "Shield",
       "category": "equipment",
-      "rules": "When you would lose 1 HP, you may disarm this equipment to prevent that loss.",
+      "rules": "When damage, an HP-loss effect, or Blood Coin would cost you exactly 1 HP, you may disarm Shield to prevent that loss.",
       "art": "art/equipment/shield.png",
       "copies_per_player": 1
     }
@@ -375,10 +384,11 @@
     "Any shared-deck hand card may be used for its printed effect OR as a basic 1-damage Attack, never both.",
     "Hero abilities and equipment effects are not tactic cards and cannot be cancelled by Counter.",
     "Emergency healing pauses defeat at 0 HP or below; recover above 0 HP to survive.",
-    "Paid HP costs are not damage and cannot be waived by Shield.",
-    "Shield currently prevents an event causing exactly 1 HP loss; it returns face up to reserve.",
+    "Paid HP costs are distinct from damage. Blood Axe requires paying its 1 HP cost.",
+    "Shield returns face up to reserve when used. Blood Coin still draws two cards if Shield covers the HP loss.",
     "Disarmed equipment returns face up to its owner's reserve and can be equipped again with Purchase.",
-    "Borrow ends at the end of the borrowing player's current turn; return is mandatory even through Purchase Seal.",
+    "Discarded Ninja Stars are spent for the rest of the duel or Challenge run. The hand card used with Ninja Star is the Attack card.",
+    "Borrowed equipment still in play returns at the end of the borrowing player's turn, including through Purchase Seal.",
     "Heal Seal blocks the Heal card use, not Whisky rescue. A Heal discarded to Blood Curse is not played.",
     "Converted Alchemist cards count as their declared type for equipment and seals.",
     "Sentinel triggers once per damage event, before emergency healing; paying HP is not damage.",
@@ -387,7 +397,7 @@
     "Powerful Dodge counts as one Dodge. Its theft triggers against Attacks, not Borrow.",
     "Whisky's +1 Attack damage lasts through the current turn; multiple copies stack.",
     "All seal durations use the affected opponent's next turn as the timing reference.",
-    "Seer predicts on every Attack, including Twin Blades. A block requires all the needed Dodges. Draw for a correct prediction after resolving all effects of the Attack.",
+    "Seer predicts on every Attack, including extra Attacks from equipment. A block requires all the needed Dodges. Draw for a correct prediction after resolving all effects of the Attack.",
     "Berserker chooses a bonus for each Attack. Multiple effects requiring two Dodges still require two in total.",
     "Quartermaster may trade only hand cards and equipment they both own and have equipped. Traded items go back to their owner’s face-up reserve."
   ],

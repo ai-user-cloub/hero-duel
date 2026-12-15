@@ -30,7 +30,7 @@ class Game{
  alive(){if(this.aborted)throw new Error("ABORTED");return !this.over;}
  held(i,slug){return this.items.filter(e=>e.equippedTo===i&&(!slug||e.slug===slug));}
  has(i,slug){return this.held(i,slug).length>0;}
- reserves(i){return this.items.filter(e=>e.owner===i&&e.equippedTo===null);}
+ reserves(i){return this.items.filter(e=>e.owner===i&&e.equippedTo===null&&!e.discarded);}
  used(e,key){return e.flags[key]===this.turnNo;}
  mark(e,key){e.flags[key]=this.turnNo;}
  seal(i,key){return !!this.players[i].seals[key];}
@@ -41,7 +41,7 @@ class Game{
   return v;
  }
  gearValue(i,e){
-  let v={blood_coin:9,blood_axe:7,twin_blades:8,piercing_spear:7,buckler:8,padded_armour:6,mirror_shield:7,scouts_lens:10,scholars_tome:7,merchants_seal:7,whisky_flask:6,healing_charm:6,counter_charm:10,shield:5}[e.slug]||5;
+  let v={blood_coin:9,blood_axe:7,twin_blades:8,ninja_star:7,piercing_spear:7,buckler:8,padded_armour:6,mirror_shield:7,scouts_lens:10,scholars_tome:7,merchants_seal:7,whisky_flask:6,healing_charm:6,counter_charm:10,shield:5}[e.slug]||5;
   if(e.slug==="merchants_seal")v+=Math.max(0,this.reserves(i).length-1);
   if(this.players[i].hero==="alchemist"&&["whisky_flask","healing_charm"].includes(e.slug))v+=3;
   return v;
@@ -216,18 +216,24 @@ class Game{
   p.whisky=0;p.axeBonus=0;await this.startTurn(1-i);this.assertIntegrity();
  }
  payHp(i,n){const p=this.players[i];if(p.hp<=n)throw new Error("HP cost requires enough HP");p.hp-=n;this.note(this.name(i)+" paid "+n+" HP ("+p.hp+"/"+p.maxHp+" HP).",{tone:"loss"});this.emit("hp",{player:i,amount:-n});}
+ async offerShield(i,subtitle="It will return to its owner's reserve."){
+  const shield=this.held(i,"shield")[0];
+  if(!shield)return false;
+  const choice=await this.choose(i,"shield",[
+   {id:"yes",label:"Disarm Shield to prevent 1 HP loss",item:shield},
+   {id:"no",label:"Keep Shield and lose 1 HP"}
+  ],{title:"Use Shield?",subtitle});
+  if(choice?.id!=="yes")return false;
+  this.unequip(shield,"Shield used");
+  this.note("Shield prevented the HP loss.");
+  return true;
+ }
  async damage(i,n,{attack=false,loss=false,source=null}={}){
   if(!this.alive())return {amount:0};
   if(attack&&this.turn!==i)for(const e of this.held(i,"padded_armour")){
    if(n>=2&&!this.used(e,"armour")){this.mark(e,"armour");n--;this.note("Padded Armour reduces the Attack damage by 1.");}
   }
-  if(n===1){
-   const shield=this.held(i,"shield")[0];
-   if(shield){
-    const o=await this.choose(i,"shield",[{id:"yes",label:"Disarm Shield to prevent 1 HP loss",item:shield},{id:"no",label:"Keep Shield and take the hit"}],{title:"Use Shield?",subtitle:"It will return to its owner's reserve."});
-    if(o.id==="yes"){this.unequip(shield,"Shield used");this.note("Shield prevented the HP loss.");return {amount:0};}
-   }
-  }
+  if(n===1&&await this.offerShield(i))return {amount:0};
   this.players[i].hp-=n;this.note(this.name(i)+" lost "+n+" HP ("+this.players[i].hp+"/"+this.players[i].maxHp+" HP).",{tone:"loss"});this.emit("hp",{player:i,amount:-n});
   if(!loss&&n>0&&this.players[i].hero==="sentinel"){
    const options=[{id:"draw",label:"Draw one card from the deck"}];
@@ -326,12 +332,25 @@ class Game{
   }
   return {blocked:count>=needed,cards:all};
  }
- async attack(i,ids,{twin=false,powerful=false,twinItemId=null}={}){
+ async attack(i,ids,{twin=false,powerful=false,twinItemId=null,ninjaStarItemId=null}={}){
   if(!this.alive()||this.turn!==i||this.seal(i,"attack"))throw new Error("Attack unavailable");
-  const p=this.players[i];let twinItem=null;
-  if(twin){twinItem=this.held(i,"twin_blades").find(e=>!this.used(e,"twin")&&(!twinItemId||e.uid===twinItemId));if(!twinItem||ids.length!==2)throw new Error("Twin Blades unavailable");this.mark(twinItem,"twin");}
-  else {if(p.attacks>=1||ids.length!==1)throw new Error("Normal Attack already used");p.attacks++;}
+  const p=this.players[i];
+  let equipment=null;
+  if(twin){
+   equipment=this.held(i,"twin_blades").find(e=>!this.used(e,"twin")&&(!twinItemId||e.uid===twinItemId));
+   if(!equipment||ids.length!==2)throw new Error("Twin Blades unavailable");
+  }else if(ninjaStarItemId){
+   equipment=this.held(i,"ninja_star").find(e=>e.uid===ninjaStarItemId);
+   if(!equipment||ids.length!==1||powerful)throw new Error("Ninja Star unavailable");
+  }else if(p.attacks>=1||ids.length!==1)throw new Error("Normal Attack already used");
   const spent=this.take(i,ids);
+  if(twin)this.mark(equipment,"twin");
+  else if(equipment){
+   equipment.equippedTo=null;
+   equipment.returnTurn=null;
+   equipment.known=true;
+   equipment.discarded=true;
+  }else p.attacks++;
   let need=powerful?2:1,damage=1+p.whisky+p.axeBonus,stance="";
   if(p.hero==="berserker"){
    const choices=[
@@ -349,12 +368,14 @@ class Game{
   }
   p.axeBonus=0;
   this.moves++;
-  const title=twin?"Twin Blades attack":powerful?"Powerful Attack":this.defs[spent[0].type].name+" as an Attack";
+  const gear=this.gearDefs[equipment?.slug];
+  const title=gear?gear.name+" attack":powerful?"Powerful Attack":this.defs[spent[0].type].name+" as an Attack";
   const stanceText=stance?"Berserker chose "+stance+". ":"";
   const defenseText=need===2?" · two Dodges required.":".";
   this.cardPlay(i,spent[0],"attack",title,stanceText+this.name(i)+" used "+title+" for "+damage+" damage"+defenseText,{
-   damage,needed:need,summary:stanceText+"Attacked for "+damage+" damage"+defenseText,art:twin?this.gearDefs.twin_blades.id:"shared_"+spent[0].type
+   damage,needed:need,summary:stanceText+"Attacked for "+damage+" damage"+defenseText,art:gear?.id??"shared_"+spent[0].type
   });
+  if(equipment?.discarded){this.note("Ninja Star was discarded.");this.emit("unequip",{player:i});}
   this.emit("attack",{player:i});
   let prediction=null;
   if(p.hero==="seer"){
@@ -518,6 +539,7 @@ class Game{
    if(e.slug==="blood_coin"&&!this.used(e,"coin")&&p.hp>=2)out.push({kind:"coin",item:e.uid,label:"Blood Coin"});
    if(e.slug==="blood_axe"&&!this.used(e,"axe")&&p.hp>=2)out.push({kind:"axe",item:e.uid,label:"Blood Axe"});
    if(e.slug==="twin_blades"&&!this.used(e,"twin")&&!this.seal(i,"attack")&&p.hand.length>=2)out.push({kind:"twin",item:e.uid,label:"Twin Blades"});
+   if(e.slug==="ninja_star"&&!this.seal(i,"attack")&&p.hand.length)out.push({kind:"star",item:e.uid,label:"Ninja Star"});
   }
   if(p.heroUsed!==this.turnNo){
    if(p.hero==="trickster")out.push({kind:"trickster",label:"Swap hands"});
@@ -533,9 +555,20 @@ class Game{
   else if(a.kind==="tactic")await this.playTactic(i,a.uid);
   else if(["heal","convert_heal"].includes(a.kind))await this.resolveHealing(i,{card:c,healMode:"heal",converted:a.kind==="convert_heal"});
   else if(["whisky","convert_whisky"].includes(a.kind))await this.drink(i,c,a.kind==="convert_whisky");
-  else if(a.kind==="coin"){const e=this.items.find(x=>x.uid===a.item);this.mark(e,"coin");this.actionNote(i,"Blood Coin",this.gearDefs.blood_coin.id,this.name(i)+" used Blood Coin.",false);this.payHp(i,1);this.draw(i,2);this.moves++;}
+  else if(a.kind==="coin"){
+   const coin=this.items.find(e=>e.uid===a.item);
+   this.mark(coin,"coin");
+   this.actionNote(i,"Blood Coin",this.gearDefs.blood_coin.id,this.name(i)+" used Blood Coin.",false);
+   const prevented=await this.offerShield(i,"Shield returns to its owner's reserve. Blood Coin still draws 2 cards.");
+   if(!prevented)this.payHp(i,1);
+   this.draw(i,2);
+  }
   else if(a.kind==="axe"){const e=this.items.find(x=>x.uid===a.item);this.mark(e,"axe");this.actionNote(i,"Blood Axe",this.gearDefs.blood_axe.id,this.name(i)+" used Blood Axe.",false);this.payHp(i,1);p.axeBonus++;this.note("The next Attack gains +1 damage.");this.moves++;}
   else if(a.kind==="twin"){const ids=await this.pickCards(i,2,"Twin Blades: choose two cards for an extra Attack");await this.attack(i,ids,{twin:true,twinItemId:a.item});}
+  else if(a.kind==="star"){
+   const ids=await this.pickCards(i,1,"Ninja Star: choose one card for an extra Attack");
+   await this.attack(i,ids,{ninjaStarItemId:a.item});
+  }
   else if(a.kind==="exchange"){if(!await this.exchangeCards(i))return;}
   else if(a.kind==="trickster"){p.heroUsed=this.turnNo;this.actionNote(i,"Trickster",this.heroDefs.trickster.id,this.name(i)+" used the Trickster ability.",false);const d=await this.damage(i,1,{source:i});if(!this.over&&d.amount>0){[p.hand,this.players[1-i].hand]=[this.players[1-i].hand,p.hand];this.note("The two heroes exchanged hands.");}this.moves++;}
   if(this.moves===beforeMoves)this.moves++;
@@ -543,15 +576,19 @@ class Game{
  }
  aiScore(i,a){
   const p=this.players[i],opp=this.players[1-i],c=a.uid?p.hand.find(x=>x.uid===a.uid):null;
-  const attackOK=!this.seal(i,"attack")&&(p.attacks<1||this.held(i,"twin_blades").some(e=>!this.used(e,"twin")));
+  const attackOK=!this.seal(i,"attack")&&(p.attacks<1||this.has(i,"ninja_star")||this.held(i,"twin_blades").some(e=>!this.used(e,"twin")));
   const damage=1+(p.hero==="berserker"?1:0)+p.whisky+p.axeBonus;
   if(a.kind==="attack")return 13+damage*1.5-this.value(i,c)*.45+(damage>=opp.hp?12:0);
   if(a.kind==="powerful")return 17+damage*1.5+(damage>=opp.hp?15:0);
   if(a.kind==="heal"||a.kind==="convert_heal")return(p.hp<=2?38:p.hp<=4?19:8)+(a.kind==="convert_heal"?3:0);
   if(a.kind==="whisky"||a.kind==="convert_whisky")return attackOK&&p.hand.length>=2?21+(a.kind==="convert_whisky"?2:0):0;
-  if(a.kind==="coin")return p.hp>=3&&p.hand.length<9?27:p.hp===2&&p.hand.some(x=>x.type==="heal")&&!this.seal(i,"heal")?16:0;
+  if(a.kind==="coin"){
+   if((p.hp>=3||this.has(i,"shield"))&&p.hand.length<9)return 27;
+   return p.hp===2&&p.hand.some(x=>x.type==="heal")&&!this.seal(i,"heal")?16:0;
+  }
   if(a.kind==="axe")return attackOK&&p.hand.length&&p.hp>=3?22:0;
   if(a.kind==="twin")return 12+damage*1.5+(damage>=opp.hp?12:0);
+  if(a.kind==="star")return p.attacks&&(damage>=opp.hp||opp.hand.length<=1||damage>=2)?10+damage*2:0;
   if(a.kind==="exchange")return this.exchangePlan(i,this.exchangeOptions(i)).length?18:0;
   if(a.kind==="trickster")return p.hp>=2&&opp.hand.length>=p.hand.length+2?34:0;
   if(a.kind==="tactic"){
@@ -582,7 +619,7 @@ class Game{
   if(!this.players.length)return true;
   const cards=[...this.deck,...this.discard,...this.limbo,...this.players.flatMap(p=>p.hand)];
   if(cards.length!==60||new Set(cards.map(c=>c.uid)).size!==60)throw new Error("Shared deck integrity failure: "+cards.length+" cards");
-  if(this.items.length!==8||this.items.some(e=>![null,0,1].includes(e.equippedTo)))throw new Error("Equipment integrity failure");
+  if(this.items.length!==8||this.items.some(e=>![null,0,1].includes(e.equippedTo)||(e.discarded&&(e.equippedTo!==null||e.returnTurn!==null))))throw new Error("Equipment integrity failure");
   return true;
  }
 }

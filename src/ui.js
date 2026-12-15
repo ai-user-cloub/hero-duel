@@ -149,6 +149,7 @@ function renderSetup(){
  document.getElementById("startBtn").onclick=startMatch;
 }
 function gearState(i,item){
+ if(item.discarded)return "Discarded";
  if(item.equippedTo===i)return item.owner===i?"Equipped":"Borrowed";
  return item.equippedTo===null?"Reserve":"Borrowed away";
 }
@@ -159,7 +160,8 @@ function gearSlot(i,item,available){
  const ready=available.some(a=>a.item===item.uid);
  const exchangeable=pending?.meta.multiple&&pending.options.some(o=>o.item?.uid===item.uid);
  const marked=exchangeable&&pending.marked.has(item.uid);
- return '<button class="gear-token '+(item.equippedTo===i?'worn':'reserve')+(ready||exchangeable?' ready':'')+(marked?' marked':'')+'" '+(exchangeable?'aria-pressed="'+marked+'" ':'')+'data-item="'+item.uid+'" title="'+esc(def.name+' · '+state)+'" aria-label="'+esc(def.name+', '+state)+(ready?', ability available':'')+'">'+illustration(def.id)+'</button>';
+ const style=item.discarded?'spent':item.equippedTo===i?'worn':'reserve';
+ return '<button class="gear-token '+style+(ready||exchangeable?' ready':'')+(marked?' marked':'')+'" '+(exchangeable?'aria-pressed="'+marked+'" ':'')+'data-item="'+item.uid+'" title="'+esc(def.name+' · '+state)+'" aria-label="'+esc(def.name+', '+state)+(ready?', ability available':'')+'">'+illustration(def.id)+'</button>';
 }
 function seat(i,actions){
  const p=game.players[i],hero=heroBy[p.hero],gear=equipmentFor(i);
@@ -459,7 +461,7 @@ app.addEventListener("click",event=>{
  if(d.infoCard){const c=game.defs[d.infoCard];info(c.name,c.rules,ASSETS["shared_"+d.infoCard]);return;}
  if(d.last){
   const last=game.lastPlay;if(!last)return;
-  const def=last.art==="equipment_twin_blades"?gearBy.twin_blades:game.defs[last.type];
+  const def=DATA.equipment.find(item=>item.id===last.art)??game.defs[last.type];
   const actual=last.mode==="attack"?'This play attacked for '+last.damage+' damage and required '+last.needed+' Dodge'+(last.needed===1?'':'s')+'. ': '';
   info(last.title,actual+def.rules,ASSETS[last.art]);return;
  }
@@ -507,13 +509,14 @@ function info(name,rules,src){openInfo('<h2>'+esc(name)+'</h2>'+(src?'<img class
 function showEquipment(uid,viewer=0){
  const e=game.items.find(x=>x.uid===uid);if(!e||(e.owner===1&&!e.known))return;const d=gearBy[e.slug];
  const available=!busy&&game.turn===0&&e.equippedTo===0?game.actions(0).filter(a=>a.item===uid):[];
- const buttons=available.map((a,n)=>'<button class="btn" data-gear-action="'+n+'">'+esc(a.kind==="coin"?"Pay 1 HP / draw 2":a.kind==="axe"?"Pay 1 HP / boost next Attack":"Make an extra Attack / 2 cards")+'</button>').join(" ");
+ const labels={coin:game.has(0,"shield")?"Draw 2 cards / Shield or 1 HP":"Pay 1 HP / draw 2",axe:"Pay 1 HP / boost next Attack",twin:"Make an extra Attack / 2 cards",star:"Throw Ninja Star / 1 card"};
+ const buttons=available.map((a,n)=>'<button class="btn" data-gear-action="'+n+'">'+esc(labels[a.kind])+'</button>').join(" ");
  openInfo('<h2>'+esc(d.name)+'</h2><img class="modal-art" src="'+ASSETS[d.id]+'" alt=""><p>'+esc(d.rules)+'</p><p class="muted">'+esc(gearState(viewer,e))+'</p>'+buttons);
  dialog.querySelectorAll("[data-gear-action]").forEach(b=>b.onclick=()=>{dialog.close();perform(available[Number(b.dataset.gearAction)]);});
 }
 function showRules(){
  const refs=(items)=>items.map(c=>'<div class="reference"><strong>'+esc(c.name)+'</strong><p>'+esc(c.rules)+'</p></div>').join("");
- openInfo('<div class="rules"><h2>How to play</h2><p><strong>Win by reducing the opponent to 0 HP</strong> when they cannot rescue themselves.</p><h3>Challenge mode</h3><p>Beat all six challengers to unlock the Quartermaster for future games in this browser. Your hero, current HP, hand and equipment carry between duels. After each of the first five wins, choose to heal 1 HP or draw 2 cards. Each new opponent starts fresh. Temporary seals, attack bonuses and borrowed equipment clear between duels. The player starts each new duel and receives the normal turn draw. A defeat ends the run.</p><h3>Build your hero</h3><p>Choose one hero and four different equipment cards. Your hero is revealed immediately. Equipment stays hidden until a Purchase equips it.</p><h3>Your turn</h3><p>Draw two cards. Use any number of tactics and available abilities. Make one normal Attack: any hand card can become a basic 1-damage Attack. End your turn and discard down to five cards.</p><h3>Responding</h3><p>Dodge stops an Attack. Powerful Attack requires two Dodges; a partial defence does not reduce damage. Counter cancels a tactic, including another Counter. Hero and equipment abilities cannot be Countered.</p><h3>Healing and Whisky</h3><p>Heal restores HP during your turn, or at 0 HP and below on either turn. Whisky boosts all your Attacks for the current turn, or rescues you in an emergency. Multiple Whisky bonuses stack. Heal Seal blocks Heal use, while Whisky can still rescue you.</p><h3>Equipment</h3><p>Each Purchase equips one of your remaining prepared items. There is no Purchase play limit. Disarm returns an item to its owner&#39;s reserve unless they discard two cards. Borrowed equipment always returns at the end of the borrowing turn.</p><h3>Timing</h3><p>Seals expire at the end of the affected player&#39;s next turn. Paid HP costs are not damage. Shield prevents an event causing exactly 1 HP loss. Sentinel draws or steals before emergency healing. Trickster must take its damage and survive before swapping hands.</p><details><summary>Hero abilities</summary>'+refs(DATA.heroes)+'</details><details><summary>Fourteen equipment cards</summary>'+refs(DATA.equipment)+'</details><details><summary>Shared deck / 60 cards</summary>'+refs(DATA.shared_deck)+'</details><p class="tiny-note">Prototype v1 / local AI opponent / no accounts or network required in the downloaded HTML.</p></div>');
+ openInfo('<div class="rules"><h2>How to play</h2><p><strong>Win by reducing the opponent to 0 HP</strong> when they cannot rescue themselves.</p><h3>Challenge mode</h3><p>Beat all six challengers to unlock the Quartermaster for future games in this browser. Your hero, current HP, hand and equipment carry between duels. After each of the first five wins, choose to heal 1 HP or draw 2 cards. Each new opponent starts fresh. Temporary seals, attack bonuses and borrowed equipment clear between duels. The player starts each new duel and receives the normal turn draw. A defeat ends the run.</p><h3>Build your hero</h3><p>Choose one hero and four different equipment cards. Your hero is revealed immediately. Equipment stays hidden until a Purchase equips it.</p><h3>Your turn</h3><p>Draw two cards. Use any number of tactics and available abilities. Make one normal Attack: any hand card can become a basic 1-damage Attack. End your turn and discard down to five cards.</p><h3>Responding</h3><p>Dodge stops an Attack. Powerful Attack requires two Dodges; a partial defence does not reduce damage. Counter cancels a tactic, including another Counter. Hero and equipment abilities cannot be Countered.</p><h3>Healing and Whisky</h3><p>Heal restores HP during your turn, or at 0 HP and below on either turn. Whisky boosts all your Attacks for the current turn, or rescues you in an emergency. Multiple Whisky bonuses stack. Heal Seal blocks Heal use, while Whisky can still rescue you.</p><h3>Equipment</h3><p>Each Purchase equips one of your remaining prepared items. There is no Purchase play limit. Disarm returns an item to its owner&#39;s reserve unless they discard two cards. Borrowed equipment still in play returns at the end of the borrowing turn. A thrown Ninja Star is spent for the duel or Challenge run.</p><h3>Timing</h3><p>Seals expire at the end of the affected player&#39;s next turn. HP payments are distinct from damage. You may use Shield to cover Blood Coin’s 1 HP cost and still draw two cards. Sentinel draws or steals before emergency healing. Trickster must take its damage and survive before swapping hands.</p><details><summary>Hero abilities</summary>'+refs(DATA.heroes)+'</details><details><summary>'+DATA.equipment.length+' equipment cards</summary>'+refs(DATA.equipment)+'</details><details><summary>Shared deck / 60 cards</summary>'+refs(DATA.shared_deck)+'</details><p class="tiny-note">Prototype v1 / local AI opponent / no accounts or network required in the downloaded HTML.</p></div>');
 }
 async function startMatch(){
  if(setup.gear.length!==4||!DuelEngine.heroAvailable(heroBy[setup.hero],challengeCleared))return;

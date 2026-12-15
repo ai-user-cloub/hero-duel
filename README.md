@@ -5,14 +5,14 @@ A fully client-side single-player-vs-AI prototype of the 1v1 shared-deck game de
 ## Play
 Open the published private site, choose a hero and four secret equipment cards, and start the duel. Quick start uses the suggested equipment for the selected hero. Tap a hand card to choose its printed use or Attack. Glowing equipped items have an available activated ability. Reaction choices appear above your hand. Tap a highlighted hand card or choose its listed response. The battle chronicle records plays and their outcomes, and History shows draws, reactions and end-of-turn effects.
 
-On phones, choose Single duel or Challenge on the hero screen. The equipment grid holds all 14 items plus Suggested build and Clear choices. During your turn, tap a hand card to see its illustration and rules above your hero, then tap an action to play it. Tap the same card again to return to the chronicle. Use History to see the full record. When a response is due, the choices take priority.
+On phones, choose Single duel or Challenge on the hero screen. The equipment grid holds all 15 items plus Suggested build and Clear choices. During your turn, tap a hand card to see its illustration and rules above your hero, then tap an action to play it. Tap the same card again to return to the chronicle. Use History to see the full record. When a response is due, the choices take priority.
 
 The hand, health and actions stay on screen as the battle chronicle and longer prompts scroll independently. Swipe across a larger hand to see more cards. Tap Armory to inspect gear, including in the compact landscape layout. When playing Purchase, Borrow or Disarm, tap the information symbol beside an item to read its effect before choosing. Challenge rewards show the next opponent and the outcome of each option before the normal draw.
 
 Menu → Download HTML downloads a self-contained offline copy, including artwork, rules, code and sound effects. It starts a fresh game when opened. No external libraries, accounts or network are required in that downloaded copy.
 
 ## Implemented
-- Six starting heroes, one unlockable Quartermaster and fourteen equipment cards.
+- Six starting heroes, one unlockable Quartermaster and fifteen equipment cards.
 - The sixty-card shared deck, all fifteen card types, any card as a basic Attack.
 - Multiple Purchases per turn, hidden prepared equipment, face-up reserve after Disarm.
 - Recursive Counter chains, Powerful Dodge theft, two-Dodge Attacks and unlimited Buckler.
@@ -26,8 +26,9 @@ Menu → Download HTML downloads a self-contained offline copy, including artwor
 Select Challenge / 6 heroes on the setup screen. Defeat Berserker, Sentinel, Duelist, Trickster, Alchemist and Seer in one run. Keep your current HP, hand, chosen equipment and equipped items. Between the first five wins, choose exactly one reward: heal 1 HP (up to 6) or draw two bonus cards. The normal start-of-turn draw still follows. Opponents start fresh at 6 HP with four opening cards and their hidden equipment. Temporary seals, Whisky/Axe bonuses and borrowing clear between fights. A loss ends the run. The sixth win awards Challenge Victory and unlocks the Quartermaster for future single duels and challenges in that browser. With storage unavailable, the unlock lasts for the current session. The challenge route always contains the original six heroes.
 
 ## Prototype defaults and rulings
-Six starting HP; four opening cards; draw two per turn; five-card limit at end of turn; one normal Attack per turn. Twin Blades permits its additional Attack.
-Disarm returns equipment to its original owner's reserve. Shield prevents an event of exactly one HP loss, but cannot pay HP costs. Borrow always returns equipment at the end of the current turn, including through Purchase Seal.
+Heroes start with 6 HP and four cards. Draw two cards each turn and discard down to five at the end of the turn. Twin Blades and Ninja Star can each grant a basic Attack in addition to the one normal Attack.
+Disarm returns equipment to its original owner's reserve. Shield can cover Blood Coin’s 1 HP loss and the Coin still draws two cards. Blood Coin requires at least 2 HP. Blood Axe requires paying 1 HP. Borrowed equipment still in play returns at the end of the turn, including through Purchase Seal.
+Ninja Star spends the equipped item and one hand card for an extra basic Attack. The hand card becomes the Attack card. The discarded item is spent for the rest of the duel or Challenge run.
 A Powerful Dodge steals when used against an Attack; it does not steal against Borrow. A stolen Dodge can be used as the second response to a Powerful Attack.
 A Duelist recovers one physical card from a combined Twin Blades Attack or Buckler Dodge.
 When Seer declares an Attack, including Twin Blades, predict whether the opponent will block it. A correct prediction draws two cards after the Attack resolves. A block requires all the needed Dodges.

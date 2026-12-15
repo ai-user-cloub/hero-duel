@@ -371,6 +371,7 @@ body.playing { overflow: hidden; }
 .gear-token .illustration { width: 100%; height: 100%; background-size: contain; }
 .gear-token.reserve { border-style: dashed; border-color: #766d54; }
 .gear-token.reserve .illustration { opacity: .85; }
+.gear-token.spent .illustration { filter: grayscale(1); opacity: .45; }
 .gear-token.ready { border-color: #a0d2ac; box-shadow: inset 0 -2px #a0d2ac; }
 .conditions { display: flex; gap: 5px; min-width: 0; overflow-x: auto; }
 .conditions span { border-left: 2px solid #bd9870; background: #403a2c; padding: 1px 5px; font-size: .78rem; white-space: nowrap; }
