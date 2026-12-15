@@ -3,7 +3,7 @@
 "use strict";
 const app=document.getElementById("app"),dialog=document.getElementById("dialog"),toastEl=document.getElementById("toast");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const BLURBS={berserker:"Choose +1 damage or two Dodges for each Attack.",sentinel:"Draw or steal after taking damage.",duelist:"Recover cards from blocked Attacks.",trickster:"Take 1 damage to swap entire hands.",alchemist:"Exchange Heal and Whisky uses, then draw.",seer:"Predict whether your Attack will be blocked. Draw 2 cards if you’re right.",quartermaster:"Exchange hand cards and equipped gear for fresh draws."};
+const BLURBS={berserker:"Choose +1 damage or two Dodges for each Attack.",sentinel:"Draw or steal after taking damage.",duelist:"Recover cards from blocked Attacks.",trickster:"Take 1 damage, then swap hands. Shield can absorb the damage.",alchemist:"Exchange Heal and Whisky uses, then draw.",seer:"Predict whether your Attack will be blocked. Draw 2 cards if you’re right.",quartermaster:"Exchange hand cards and equipped gear for fresh draws."};
 const heroBy=Object.fromEntries(DATA.heroes.map(c=>[c.slug,c])),gearBy=Object.fromEntries(DATA.equipment.map(c=>[c.slug,c]));
 let setup={step:1,mode:"duel",hero:"berserker",gear:[...PRESETS.berserker],opponent:"random",focus:"blood_coin"},game=null,busy=false,selected=null,pending=null,epoch=0,muted=true,toastTimer=null;
 try{muted=localStorage.getItem("heroDuelMuted")!=="false";}catch(e){}
