@@ -215,10 +215,18 @@ class Game{
   for(const key of expires){delete p.seals[key];this.note(this.defs[key+"_seal"].name+" expired.");}
   p.whisky=0;p.axeBonus=0;await this.startTurn(1-i);this.assertIntegrity();
  }
- payHp(i,n){const p=this.players[i];if(p.hp<=n)throw new Error("HP cost requires enough HP");p.hp-=n;this.note(this.name(i)+" paid "+n+" HP ("+p.hp+"/"+p.maxHp+" HP).",{tone:"loss"});this.emit("hp",{player:i,amount:-n});}
- async offerShield(i,subtitle="It will return to its owner's reserve."){
+ async payHp(i,n,shieldFollowUp){
+  const p=this.players[i];
+  if(p.hp<=n)throw new Error("HP cost requires enough HP");
+  if(n===1&&await this.offerShield(i,shieldFollowUp))return;
+  p.hp-=n;
+  this.note(this.name(i)+" paid "+n+" HP ("+p.hp+"/"+p.maxHp+" HP).",{tone:"loss"});
+  this.emit("hp",{player:i,amount:-n});
+ }
+ async offerShield(i,followUp=""){
   const shield=this.held(i,"shield")[0];
   if(!shield)return false;
+  const subtitle="Shield returns to its owner's reserve."+(followUp?" "+followUp:"");
   const choice=await this.choose(i,"shield",[
    {id:"yes",label:"Disarm Shield to prevent 1 HP loss",item:shield},
    {id:"no",label:"Keep Shield and lose 1 HP"}
@@ -228,12 +236,12 @@ class Game{
   this.note("Shield prevented the HP loss.");
   return true;
  }
- async damage(i,n,{attack=false,loss=false,source=null}={}){
+ async damage(i,n,{attack=false,loss=false,source=null,shieldFollowUp}={}){
   if(!this.alive())return {amount:0};
   if(attack&&this.turn!==i)for(const e of this.held(i,"padded_armour")){
    if(n>=2&&!this.used(e,"armour")){this.mark(e,"armour");n--;this.note("Padded Armour reduces the Attack damage by 1.");}
   }
-  if(n===1&&await this.offerShield(i))return {amount:0};
+  if(n===1&&await this.offerShield(i,shieldFollowUp))return {amount:0};
   this.players[i].hp-=n;this.note(this.name(i)+" lost "+n+" HP ("+this.players[i].hp+"/"+this.players[i].maxHp+" HP).",{tone:"loss"});this.emit("hp",{player:i,amount:-n});
   if(!loss&&n>0&&this.players[i].hero==="sentinel"){
    const options=[{id:"draw",label:"Draw one card from the deck"}];
@@ -559,18 +567,33 @@ class Game{
    const coin=this.items.find(e=>e.uid===a.item);
    this.mark(coin,"coin");
    this.actionNote(i,"Blood Coin",this.gearDefs.blood_coin.id,this.name(i)+" used Blood Coin.",false);
-   const prevented=await this.offerShield(i,"Shield returns to its owner's reserve. Blood Coin still draws 2 cards.");
-   if(!prevented)this.payHp(i,1);
+   await this.payHp(i,1,"Blood Coin still draws 2 cards.");
    this.draw(i,2);
   }
-  else if(a.kind==="axe"){const e=this.items.find(x=>x.uid===a.item);this.mark(e,"axe");this.actionNote(i,"Blood Axe",this.gearDefs.blood_axe.id,this.name(i)+" used Blood Axe.",false);this.payHp(i,1);p.axeBonus++;this.note("The next Attack gains +1 damage.");this.moves++;}
+  else if(a.kind==="axe"){
+   const axe=this.items.find(e=>e.uid===a.item);
+   this.mark(axe,"axe");
+   this.actionNote(i,"Blood Axe",this.gearDefs.blood_axe.id,this.name(i)+" used Blood Axe.",false);
+   await this.payHp(i,1,"Your next Attack still gains +1 damage.");
+   p.axeBonus++;
+   this.note("The next Attack gains +1 damage.");
+  }
   else if(a.kind==="twin"){const ids=await this.pickCards(i,2,"Twin Blades: choose two cards for an extra Attack");await this.attack(i,ids,{twin:true,twinItemId:a.item});}
   else if(a.kind==="star"){
    const ids=await this.pickCards(i,1,"Ninja Star: choose one card for an extra Attack");
    await this.attack(i,ids,{ninjaStarItemId:a.item});
   }
   else if(a.kind==="exchange"){if(!await this.exchangeCards(i))return;}
-  else if(a.kind==="trickster"){p.heroUsed=this.turnNo;this.actionNote(i,"Trickster",this.heroDefs.trickster.id,this.name(i)+" used the Trickster ability.",false);const d=await this.damage(i,1,{source:i});if(!this.over&&d.amount>0){[p.hand,this.players[1-i].hand]=[this.players[1-i].hand,p.hand];this.note("The two heroes exchanged hands.");}this.moves++;}
+  else if(a.kind==="trickster"){
+   p.heroUsed=this.turnNo;
+   this.actionNote(i,"Trickster",this.heroDefs.trickster.id,this.name(i)+" used the Trickster ability.",false);
+   await this.damage(i,1,{source:i,shieldFollowUp:"Trickster still swaps hands."});
+   if(this.alive()){
+    const opponent=this.players[1-i];
+    [p.hand,opponent.hand]=[opponent.hand,p.hand];
+    this.note("The two heroes exchanged hands.");
+   }
+  }
   if(this.moves===beforeMoves)this.moves++;
   this.assertIntegrity();this.emit();
  }
@@ -586,11 +609,11 @@ class Game{
    if((p.hp>=3||this.has(i,"shield"))&&p.hand.length<9)return 27;
    return p.hp===2&&p.hand.some(x=>x.type==="heal")&&!this.seal(i,"heal")?16:0;
   }
-  if(a.kind==="axe")return attackOK&&p.hand.length&&p.hp>=3?22:0;
+  if(a.kind==="axe")return attackOK&&p.hand.length&&(p.hp>=3||this.has(i,"shield"))?22:0;
   if(a.kind==="twin")return 12+damage*1.5+(damage>=opp.hp?12:0);
   if(a.kind==="star")return p.attacks&&(damage>=opp.hp||opp.hand.length<=1||damage>=2)?10+damage*2:0;
   if(a.kind==="exchange")return this.exchangePlan(i,this.exchangeOptions(i)).length?18:0;
-  if(a.kind==="trickster")return p.hp>=2&&opp.hand.length>=p.hand.length+2?34:0;
+  if(a.kind==="trickster")return (p.hp>=2||this.has(i,"shield"))&&opp.hand.length>=p.hand.length+2?34:0;
   if(a.kind==="tactic"){
    if(c.type==="purchase")return 30;
    if(c.type==="resupply")return p.hand.length<7?24:0;

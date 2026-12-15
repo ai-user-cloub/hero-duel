@@ -96,23 +96,58 @@ test("Declining Shield for Blood Coin pays 1 HP and still draws 2 without trigge
  assert.equal(g.players[0].hand.length,2);
  assert.equal(shield.equippedTo,0);
 });
-test("Blood Axe pays its HP cost even with Shield equipped",async()=>{
- const decisions=[];
- const g=await fixture({h0:"sentinel",decide:(i,k,options)=>{decisions.push(k);return base(i,k,options);}});
- const axe=equip(g,0,"blood_axe"),shield=equip(g,0,"shield");
- g.players[0].hp=2;
- await g.act(0,{kind:"axe",item:axe.uid});
- assert.deepEqual(decisions,[]);
- assert.equal(g.players[0].hp,1);
- assert.equal(g.players[0].axeBonus,1);
- assert.equal(shield.equippedTo,0);
+test("Blood Axe boosts the next Attack with either Shield or the HP payment",async()=>{
+ for(const useShield of [true,false]){
+  const decisions=[];
+  const g=await fixture({h0:"sentinel",decide:(i,k,options,meta)=>{
+   decisions.push(k);
+   if(k!=="shield")return base(i,k,options);
+   assert.match(meta.subtitle,/next Attack still gains \+1 damage/);
+   return useShield?"yes":"no";
+  }});
+  const axe=equip(g,0,"blood_axe"),shield=equip(g,0,"shield");
+  hands(g,["counter"],[]);
+  g.players[0].hp=2;
+  await g.act(0,{kind:"axe",item:axe.uid});
+  assert.deepEqual(decisions,["shield"]);
+  assert.equal(g.players[0].hp,useShield?2:1);
+  assert.equal(shield.equippedTo,useShield?null:0);
+  await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});
+  assert.equal(g.players[1].hp,4);
+  assert.equal(g.players[0].axeBonus,0);
+ }
 });
-test("Padded Armour and Shield can prevent a two-damage Attack together",async()=>{const choose=(i,k,o,m,g)=>k==="shield"?o.find(x=>x.id==="yes"):base(i,k,o,m,g);const g=await fixture({h0:"berserker",decide:choose});equip(g,1,"padded_armour");const shield=equip(g,1,"shield");hands(g,["counter"],[]);await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});assert.equal(g.players[1].hp,6);assert.equal(shield.equippedTo,null);});
+test("Padded Armour and Shield can prevent a two-damage Attack before Sentinel triggers",async()=>{
+ const choose=(i,k,options)=>k==="shield"?"yes":base(i,k,options);
+ const g=await fixture({h0:"berserker",h1:"sentinel",decide:choose});
+ equip(g,1,"padded_armour");
+ const shield=equip(g,1,"shield");
+ hands(g,["counter"],[]);
+ await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});
+ assert.equal(g.players[1].hp,6);
+ assert.equal(g.players[1].hand.length,0);
+ assert.ok(g.reserves(1).includes(shield));
+});
 test("Counter chains preserve Purchase and only successful Counter Charm draws",async()=>{const choose=(i,k,o,m,g)=>k==="counter"?(o.find(x=>x.counter)||o.find(x=>x.id==="pass")):base(i,k,o,m,g);const g=await fixture({decide:choose});equip(g,0,"counter_charm");equip(g,1,"counter_charm");hands(g,["purchase","counter"],["counter"]);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.held(0).length,2);assert.equal(g.players[0].hand.length,3);assert.equal(g.players[1].hand.length,0);});
 test("cancelled Purchase reveals no equipment",async()=>{const choose=(i,k,o,m,g)=>k==="counter"?(o.find(x=>x.counter)||o.find(x=>x.id==="pass")):base(i,k,o,m,g);const g=await fixture({decide:choose});hands(g,["purchase"],["counter"]);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.held(0).length,0);assert.ok(g.items.filter(x=>x.owner===0).every(x=>!x.known));});
 test("multiple Purchases work in one turn; Merchant Seal draws two for another item",async()=>{const choose=(i,k,o,m,g)=>k==="equip"?(o.find(x=>x.item.slug==="merchants_seal")||o[0]):base(i,k,o,m,g);const g=await fixture({decide:choose});g.items.find(e=>e.owner===0).slug="merchants_seal";hands(g,["purchase","purchase"],[]);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.players[0].hand.length,1);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.players[0].hand.length,2);assert.equal(g.held(0).length,2);});
 test("Scholar Tome triggers after two tactics resolved while equipped",async()=>{const g=await fixture();const tome=equip(g,0,"scholars_tome");hands(g,["resupply","disrupt"],["purchase"]);await g.act(0,{kind:"tactic",uid:uid(g,0,"resupply")});const n=g.players[0].hand.length;await g.act(0,{kind:"tactic",uid:uid(g,0,"disrupt")});assert.equal(g.players[0].hand.length,n);assert.ok(g.used(tome,"tome"));});
-test("Blood Curse allows discarding Heal under Heal Seal and causes HP loss",async()=>{const choose=(i,k,o,m,g)=>k==="curse"?(o.find(x=>x.heal)||base(i,k,o)):base(i,k,o,m,g);const g=await fixture({h0:"sentinel",decide:choose});hands(g,["blood_curse"],["heal"]);g.players[1].seals.heal=1;await g.act(0,{kind:"tactic",uid:uid(g,0,"blood_curse")});assert.equal(g.players[0].hp,5);assert.equal(g.players[0].hand.length,0);assert.equal(g.players[1].hp,6);});
+test("Reversing Blood Curse spends Heal under Heal Seal even when Shield prevents the caster's loss",async()=>{
+ const choose=(i,k,options)=>k==="curse"?options.find(o=>o.heal):k==="shield"?"yes":base(i,k,options);
+ for(const useShield of [true,false]){
+  const g=await fixture({h0:"sentinel",decide:choose});
+  const shield=useShield?equip(g,0,"shield"):null;
+  hands(g,["blood_curse"],["heal"]);
+  g.players[1].seals.heal=1;
+  const heal=uid(g,1,"heal");
+  await g.act(0,{kind:"tactic",uid:uid(g,0,"blood_curse")});
+  assert.equal(g.players[0].hp,useShield?6:5);
+  assert.equal(g.players[0].hand.length,0);
+  assert.equal(g.players[1].hp,6);
+  assert.ok(g.discard.some(c=>c.uid===heal));
+  if(useShield)assert.ok(g.reserves(0).includes(shield));
+ }
+});
 test("Alchemist rescues through Heal Seal by converting Heal to Whisky",async()=>{const g=await fixture({h0:"alchemist",h1:"berserker"});equip(g,0,"whisky_flask");hands(g,["heal"],["counter"]);g.players[0].hp=2;g.players[0].seals.heal=1;g.turn=1;await g.act(1,{kind:"attack",uid:uid(g,1,"counter")});assert.equal(g.over,false);assert.equal(g.players[0].hp,1);assert.equal(g.players[0].hand.length,1);});
 test("all three seals last through the target's next turn",async()=>{const g=await fixture();hands(g,["attack_seal","heal_seal","purchase_seal"],[]);for(const type of ["attack_seal","heal_seal","purchase_seal"])await g.act(0,{kind:"tactic",uid:uid(g,0,type)});await g.endTurn(0);assert.ok(g.seal(1,"attack")&&g.seal(1,"heal")&&g.seal(1,"purchase"));assert.ok(!g.actions(1).some(a=>["attack","powerful","heal"].includes(a.kind)));await g.endTurn(1);assert.equal(Object.keys(g.players[1].seals).length,0);});
 test("Borrow returns equipment at this turn's end even under Purchase Seal",async()=>{const g=await fixture();const shield=equip(g,1,"shield");hands(g,["borrow","purchase_seal"],[]);await g.act(0,{kind:"tactic",uid:uid(g,0,"borrow")});assert.equal(shield.equippedTo,0);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase_seal")});await g.endTurn(0);assert.equal(shield.equippedTo,1);assert.ok(g.seal(1,"purchase"));});
@@ -120,7 +155,34 @@ test("Powerful Dodge blocks Borrow without stealing",async()=>{const choose=(i,k
 test("Powerful Dodge can steal the second Dodge needed for Powerful Attack",async()=>{const choose=(i,k,o,m,g)=>k==="dodge"?(o.find(x=>x.powerful)||o.find(x=>x.dodge)||o.find(x=>x.id==="hit")):base(i,k,o,m,g);const g=await fixture({decide:choose});hands(g,["powerful_attack","dodge"],["powerful_dodge"]);await g.act(0,{kind:"powerful",uid:uid(g,0,"powerful_attack")});assert.equal(g.players[1].hp,6);assert.equal(g.players[0].hand.length,0);assert.equal(g.players[1].hand.length,0);});
 test("Duelist recovers one physical card from combined attacks and Dodges",async()=>{const choose=(i,k,o,m,g)=>k==="dodge"?(o.find(x=>x.buckler)||o.find(x=>x.id==="hit")):base(i,k,o,m,g);const g=await fixture({h0:"duelist",h1:"duelist",decide:choose});const twin=equip(g,0,"twin_blades");equip(g,1,"buckler");hands(g,["counter","purchase"],["heal","resupply"]);await g.act(0,{kind:"twin",item:twin.uid});assert.equal(g.players[0].hand.length,1);assert.equal(g.players[1].hand.length,1);assert.equal(g.discard.length,2);});
 test("Trickster survives with its own Heal before swapping hands",async()=>{const g=await fixture({h0:"trickster"});hands(g,["heal","purchase"],["counter","dodge","resupply"]);g.players[0].hp=1;await g.act(0,{kind:"trickster"});assert.equal(g.players[0].hp,1);assert.deepEqual(g.players[0].hand.map(c=>c.type).sort(),["counter","dodge","resupply"]);assert.deepEqual(g.players[1].hand.map(c=>c.type),["purchase"]);});
-test("preventing Trickster damage prevents the swap",async()=>{const choose=(i,k,o,m,g)=>k==="shield"?o.find(x=>x.id==="yes"):base(i,k,o,m,g);const g=await fixture({h0:"trickster",decide:choose});equip(g,0,"shield");hands(g,["purchase"],["counter","dodge"]);await g.act(0,{kind:"trickster"});assert.deepEqual(g.players[0].hand.map(c=>c.type),["purchase"]);assert.equal(g.players[0].hp,6);});
+test("Trickster at 1 HP still swaps hands when Shield prevents the damage",async()=>{
+ const decisions=[];
+ const g=await fixture({h0:"trickster",decide:(i,k,options,meta)=>{
+  decisions.push(k);
+  if(k!=="shield")return base(i,k,options);
+  assert.match(meta.subtitle,/Trickster still swaps hands/);
+  return "yes";
+ }});
+ const shield=equip(g,0,"shield");
+ g.players[0].hp=1;
+ hands(g,["purchase"],["counter","dodge"]);
+ await g.act(0,{kind:"trickster"});
+ assert.deepEqual(decisions,["shield"]);
+ assert.deepEqual(g.players[0].hand.map(c=>c.type),["counter","dodge"]);
+ assert.deepEqual(g.players[1].hand.map(c=>c.type),["purchase"]);
+ assert.equal(g.players[0].hp,1);
+ assert.ok(g.reserves(0).includes(shield));
+ assert.ok(!g.actions(0).some(a=>a.kind==="trickster"));
+});
+test("Trickster resolves defeat before exchanging hands",async()=>{
+ const g=await fixture({h0:"trickster"});
+ g.players[0].hp=1;
+ hands(g,["purchase"],["heal","counter"]);
+ await g.act(0,{kind:"trickster"});
+ assert.equal(g.winner,1);
+ assert.deepEqual(g.players[0].hand.map(c=>c.type),["purchase"]);
+ assert.deepEqual(g.players[1].hand.map(c=>c.type),["heal","counter"]);
+});
 test("Whisky stacks, and Alchemist conversion plus Flask draw only as specified",async()=>{const g=await fixture({h0:"alchemist"});equip(g,0,"whisky_flask");hands(g,["heal","whisky","counter"],[]);await g.act(0,{kind:"convert_whisky",uid:uid(g,0,"heal")});assert.equal(g.players[0].hand.length,4);await g.act(0,{kind:"whisky",uid:uid(g,0,"whisky")});assert.equal(g.players[0].whisky,2);assert.equal(g.players[0].hand.length,3);await g.act(0,{kind:"attack",uid:uid(g,0,"counter")});assert.equal(g.players[1].hp,3);});
 test("AI completes every pairing of the seven heroes and conserves all cards",async()=>{
  for(const [row,a] of DATA.heroes.entries())for(const [column,b] of DATA.heroes.entries()){
