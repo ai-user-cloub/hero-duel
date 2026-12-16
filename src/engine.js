@@ -75,17 +75,14 @@ class Game{
   }
   if(key==="dodge"){
    if(meta.attack&&p.hero==="sentinel"&&p.hp>=5&&meta.damage===1&&meta.needed===1&&!this.has(i,"mirror_shield"))return pick("hit");
-   const good=options.find(o=>o.powerful)||options.find(o=>o.dodge)||options.find(o=>o.buckler);
-   if(!good)return pick("hit");
-   if(meta.borrow&&this.gearValue(i,meta.item)<=5&&p.hand.filter(c=>["dodge","powerful_dodge"].includes(c.type)).length<=1)return pick("hit");
-   return good;
+   return options.find(o=>o.powerful)||options.find(o=>o.dodge)||options.find(o=>o.buckler)||pick("hit");
   }
   if(key==="shield")return pick("yes");
   if(key==="sentinel")return opp.hand.length?pick("steal"):pick("draw");
-  if(key==="resupply")return p.hand.length<8?pick("yes"):pick("no");
-  if(key==="disarm_defend"){
-   const costs=[...p.hand].sort((a,b)=>this.value(i,a)-this.value(i,b)).slice(0,2);
-   return p.hand.length>=3&&costs.length===2&&costs.reduce((s,c)=>s+this.value(i,c),0)<13&&this.gearValue(i,meta.item)>=6?pick("pay"):pick("remove");
+  if(key==="resupply"||key==="disarm_defend"){
+   const payment=options.filter(o=>o.card).sort((a,b)=>this.value(i,a.card)-this.value(i,b.card))[0];
+   if(key==="resupply")return payment&&p.hand.length<8?payment:pick("no");
+   return payment&&this.gearValue(i,meta.item)>=this.value(i,payment.card)?payment:pick("remove");
   }
   if(key==="curse")return options.find(o=>o.heal)||pick("damage");
   if(key==="rescue")return [...options].filter(o=>o.healMode).sort((a,b)=>(b.converted?2:0)-(a.converted?2:0))[0]||pick("die");
@@ -97,10 +94,8 @@ class Game{
   }
   if(key==="exchange")return this.exchangePlan(i,options);
   if(key==="equip")return [...options].sort((a,b)=>this.gearValue(i,b.item)-this.gearValue(i,a.item))[0];
-  if(key==="target_equipment"){
-   const rank=o=>this.gearValue(1-i,o.item)+(meta.type==="borrow"&&["buckler","mirror_shield","padded_armour","shield"].includes(o.item.slug)?5:0);
-   return [...options].sort((a,b)=>rank(b)-rank(a))[0];
-  }
+  if(key==="target_equipment")return [...options].sort((a,b)=>this.gearValue(1-i,b.item)-this.gearValue(1-i,a.item))[0];
+  if(key==="return_equipment")return [...options].sort((a,b)=>this.gearValue(i,a.item)-this.gearValue(i,b.item))[0];
   if(key==="spear"){
    const use=options.find(o=>o.card);return use&&p.hand.length>=2&&opp.hand.length>=1?use:pick("skip");
   }
@@ -317,17 +312,31 @@ class Game{
   }
   return true;
  }
+ dodgeCards(i){
+  return this.players[i].hand.filter(card=>card.type==="dodge"||card.type==="powerful_dodge");
+ }
+ async discardDodge(i,key,{title,benefit,decline,item}){
+  const options=this.dodgeCards(i).map(card=>({
+   id:card.uid,label:"Discard "+this.defs[card.type].name+" · "+benefit,card
+  }));
+  if(!options.length)return null;
+  options.push(decline);
+  const choice=await this.choose(i,key,options,{title,item});
+  if(!choice.card)return null;
+  this.discardHand(i,[choice.card.uid]);
+  return choice.card;
+ }
  async dodge(i,needed,meta){
   let count=0;const all=[];
   while(count<needed&&this.alive()){
-   const options=this.players[i].hand.filter(c=>["dodge","powerful_dodge"].includes(c.type)).map(c=>({id:c.uid,label:this.defs[c.type].name,card:c,dodge:true,powerful:c.type==="powerful_dodge"}));
+   const options=this.dodgeCards(i).map(c=>({id:c.uid,label:this.defs[c.type].name,card:c,dodge:true,powerful:c.type==="powerful_dodge"}));
    if(this.has(i,"buckler")&&this.players[i].hand.length>=2)options.push({id:"buckler",label:"Buckler: discard two cards as one Dodge",buckler:true});
    if(!options.length){
     if(i===0&&meta.attack)this.note("You had no Dodge available.");
     break;
    }
-   options.push({id:"hit",label:meta.borrow?"Allow the borrowing":"Take "+meta.damage+" damage"});
-   const o=await this.choose(i,"dodge",options,{title:meta.borrow?"Protect your equipment?":"Defend the Attack",subtitle:meta.borrow?"One Dodge prevents Borrow. Powerful Dodge will not steal here.":(needed-count)+" more Dodge"+(needed-count===1?"":"s")+" needed. Partial defence does not reduce damage.",...meta,needed:needed-count});
+   options.push({id:"hit",label:"Take "+meta.damage+" damage"});
+   const o=await this.choose(i,"dodge",options,{title:"Defend the Attack",subtitle:(needed-count)+" more Dodge"+(needed-count===1?"":"s")+" needed. Partial defence does not reduce damage.",...meta,needed:needed-count});
    if(o.id==="hit")break;
    let ids;
    if(o.buckler)ids=await this.pickCards(i,2,"Buckler: choose two cards");
@@ -359,6 +368,11 @@ class Game{
    equipment.known=true;
    equipment.discarded=true;
   }else p.attacks++;
+  this.moves++;
+  await this.resolveAttack(i,spent,{powerful,equipment});
+ }
+ async resolveAttack(i,spent,{powerful=false,equipment=null}={}){
+  const p=this.players[i];
   let need=powerful?2:1,damage=1+p.whisky+p.axeBonus,stance="";
   if(p.hero==="berserker"){
    const choices=[
@@ -370,12 +384,11 @@ class Game{
    else{need=2;stance="two Dodges";}
   }
   if(need<2&&this.has(i,"piercing_spear")&&p.hand.length){
-   const options=p.hand.map(c=>({id:c.uid,label:"Discard "+this.defs[c.type].name,card:c}));options.push({id:"skip",label:"Keep the normal Attack"});
+   const options=p.hand.map(c=>({id:c.uid,label:"Discard "+this.defs[c.type].name,card:c}));options.push({id:"skip",label:"Keep the current Attack"});
    const o=await this.choose(i,"spear",options,{title:"Piercing Spear",subtitle:"Discard one extra card to require two Dodges."});
    if(o.id!=="skip"){this.discardHand(i,[o.card.uid]);need=2;}
   }
   p.axeBonus=0;
-  this.moves++;
   const gear=this.gearDefs[equipment?.slug];
   const title=gear?gear.name+" attack":powerful?"Powerful Attack":this.defs[spent[0].type].name+" as an Attack";
   const stanceText=stance?"Berserker chose "+stance+". ":"";
@@ -392,7 +405,7 @@ class Game{
     {id:"through",label:"Gets through"}
    ],{title:"Will the Attack be blocked?",subtitle:need+" Dodge"+(need===1?"":"s")+" needed. A correct prediction draws 2 cards.",needed:need});
   }
-  const defence=await this.dodge(1-i,need,{attack:true,borrow:false,damage,attacker:i});
+  const defence=await this.dodge(1-i,need,{attack:true,damage,attacker:i});
   this.finish(spent);this.finish(defence.cards);
   if(defence.blocked){
    this.note("The Attack is completely blocked.");
@@ -417,18 +430,24 @@ class Game{
  }
  async playTactic(i,uid){
   const c=this.players[i].hand.find(x=>x.uid===uid);if(!c||this.defs[c.type].category!=="tactic"||c.type==="counter")throw new Error("Not a playable tactic");
-  const type=c.type;let targetItem=null;
-  if(["borrow","disarm"].includes(type)){
-   const list=this.held(1-i);if(!list.length)throw new Error("No equipment to target");
-   const o=await this.choose(i,"target_equipment",list.map(item=>({id:item.uid,label:this.gearDefs[item.slug].name,item})),{title:type==="borrow"?"Choose equipment to borrow":"Choose equipment to disarm",type});targetItem=o.item;
+  const type=c.type,opp=1-i;
+  let targetItem=null;
+  if(type==="borrow"&&this.seal(i,"attack"))throw new Error("Attack unavailable");
+  if(type==="borrow"||type==="disarm"){
+   const returning=type==="borrow";
+   const items=this.held(returning?i:opp);
+   if(!items.length)throw new Error("No equipped item available");
+   const options=items.map(item=>({id:item.uid,label:this.gearDefs[item.slug].name,item}));
+   const key=returning?"return_equipment":"target_equipment";
+   const title=returning?"Return an equipped item":"Choose equipment to disarm";
+   targetItem=(await this.choose(i,key,options,{title})).item;
   }
-  if(["purchase","borrow"].includes(type)&&this.seal(i,"purchase"))throw new Error("Equipping is sealed");
+  if(type==="purchase"&&this.seal(i,"purchase"))throw new Error("Equipping is sealed");
   if(type==="purchase"&&!this.reserves(i).length)throw new Error("No equipment in reserve");
   const tome=this.held(i,"scholars_tome").map(e=>e.uid);const spent=this.take(i,[uid]);this.moves++;
   this.cardPlay(i,c,"tactic",this.defs[type].name,this.name(i)+" played "+this.defs[type].name+".",{showLead:false});this.emit("play",{player:i});
   const stopped=await this.cancelled(i,type,{sourceCard:c});
   if(!stopped&&this.alive()){
-   const opp=1-i;
    if(type==="purchase"){
     const opts=this.reserves(i).map(item=>({id:item.uid,label:this.gearDefs[item.slug].name,item}));
     if(opts.length){const o=await this.choose(i,"equip",opts,{title:"Choose one prepared equipment card"});const item=o.item;item.equippedTo=i;item.known=true;
@@ -437,17 +456,26 @@ class Game{
     }
    }else if(type==="resupply"){
     this.draw(i,2);
-    if(this.players[opp].hand.length){const o=await this.choose(opp,"resupply",[{id:"yes",label:"Discard one card to draw two"},{id:"no",label:"Decline"}],{title:"Resupply: join the draw?"});
-     if(o.id==="yes"){const ids=await this.pickCards(opp,1,"Resupply: discard one card");this.discardHand(opp,ids);this.note(this.name(opp)+" discarded a card for Resupply.");this.draw(opp,2);}}
+    const payment=await this.discardDodge(opp,"resupply",{
+     title:"Join the Resupply draw?",benefit:"draw 2 cards",decline:{id:"no",label:"Decline"}
+    });
+    if(payment){
+     this.note(this.name(opp)+" discarded "+this.defs[payment.type].name+" for Resupply.");
+     this.draw(opp,2);
+    }
    }else if(type==="disrupt"){
     if(this.players[opp].hand.length){const ids=await this.pickCards(opp,1,"Disrupt: choose a card to discard");this.discardHand(opp,ids);this.note(this.name(opp)+" discarded one card.");}
    }else if(type==="disarm"&&targetItem.equippedTo===opp){
-    let pay=false;
-    if(this.players[opp].hand.length>=2){const o=await this.choose(opp,"disarm_defend",[{id:"pay",label:"Discard two cards to keep it"},{id:"remove",label:"Return equipment to reserve"}],{title:"Protect "+this.gearDefs[targetItem.slug].name+"?",item:targetItem});pay=o.id==="pay";}
-    if(pay){const ids=await this.pickCards(opp,2,"Disarm: choose two cards");this.discardHand(opp,ids);this.note(this.name(opp)+" discarded two cards to keep "+this.gearDefs[targetItem.slug].name+".");}else this.unequip(targetItem,"Disarm");
-   }else if(type==="borrow"&&targetItem.equippedTo===opp){
-    const response=await this.dodge(opp,1,{borrow:true,attack:false,damage:0,item:targetItem});this.finish(response.cards);
-    if(!response.blocked){targetItem.equippedTo=i;targetItem.returnTurn=this.turnNo;this.note(this.name(i)+" borrowed "+this.gearDefs[targetItem.slug].name+" until the end of the turn.");}else this.note("Borrow was blocked.");
+    const name=this.gearDefs[targetItem.slug].name;
+    const payment=await this.discardDodge(opp,"disarm_defend",{
+     title:"Protect "+name+"?",benefit:"keep "+name,
+     decline:{id:"remove",label:"Return equipment to reserve"},item:targetItem
+    });
+    if(payment)this.note(this.name(opp)+" discarded "+this.defs[payment.type].name+" to keep "+name+".");
+    else this.unequip(targetItem,"Disarm");
+   }else if(type==="borrow"&&targetItem.equippedTo===i){
+    this.unequip(targetItem,"Borrow");
+    await this.resolveAttack(i,spent);
    }else if(type==="blood_curse"){
     const opts=this.players[opp].hand.filter(x=>x.type==="heal").map(card=>({id:card.uid,label:"Discard Heal · caster loses 1 HP",card,heal:true}));opts.push({id:"damage",label:"Take 1 damage"});
     const o=opts.length===1?opts[0]:await this.choose(opp,"curse",opts,{title:"Blood Curse",subtitle:"Discarding Heal is allowed even while Heal is sealed."});
@@ -493,6 +521,7 @@ class Game{
  }
  exchangePlan(i,options){
   const p=this.players[i],opp=1-i,hasTarget=this.held(opp).length>0;
+  const hasEquipment=this.held(i).length>0;
   let purchasesNeeded=this.reserves(i).length;
   const ids=[];
   for(const option of options){
@@ -500,7 +529,7 @@ class Game{
    if(card.type==="purchase"){
     if(purchasesNeeded>0)purchasesNeeded--;
     else ids.push(option.id);
-   }else if((!hasTarget&&["disarm","borrow"].includes(card.type))||
+   }else if((card.type==="disarm"&&!hasTarget)||(card.type==="borrow"&&!hasEquipment)||
      (card.type.endsWith("_seal")&&this.seal(opp,card.type.replace("_seal","")))||
      this.value(i,card)<=3)ids.push(option.id);
   }
@@ -537,7 +566,7 @@ class Game{
    if(this.defs[c.type].category==="tactic"&&c.type!=="counter"){
     let ok=true;
     if(c.type==="purchase")ok=!this.seal(i,"purchase")&&this.reserves(i).length>0;
-    if(c.type==="borrow")ok=!this.seal(i,"purchase")&&this.held(1-i).length>0;
+    if(c.type==="borrow")ok=!this.seal(i,"attack")&&this.held(i).length>0;
     if(c.type==="disarm")ok=this.held(1-i).length>0;
     if(c.type==="disrupt")ok=opp.hand.length>0;
     if(ok)out.push({kind:"tactic",uid:c.uid,label:"Use "+this.defs[c.type].name});
@@ -599,7 +628,8 @@ class Game{
  }
  aiScore(i,a){
   const p=this.players[i],opp=this.players[1-i],c=a.uid?p.hand.find(x=>x.uid===a.uid):null;
-  const attackOK=!this.seal(i,"attack")&&(p.attacks<1||this.has(i,"ninja_star")||this.held(i,"twin_blades").some(e=>!this.used(e,"twin")));
+  const canBorrow=this.held(i).length>0&&p.hand.some(card=>card.type==="borrow");
+  const attackOK=!this.seal(i,"attack")&&(p.attacks<1||canBorrow||this.has(i,"ninja_star")||this.held(i,"twin_blades").some(e=>!this.used(e,"twin")));
   const damage=1+(p.hero==="berserker"?1:0)+p.whisky+p.axeBonus;
   if(a.kind==="attack")return 13+damage*1.5-this.value(i,c)*.45+(damage>=opp.hp?12:0);
   if(a.kind==="powerful")return 17+damage*1.5+(damage>=opp.hp?15:0);
@@ -623,7 +653,7 @@ class Game{
    if(c.type==="heal_seal")return !this.seal(1-i,"heal")?(opp.hp<=3?26:11):0;
    if(c.type==="purchase_seal")return !this.seal(1-i,"purchase")?(this.held(1-i).length<4?21:5):0;
    if(c.type==="disarm")return this.held(1-i).length?19:0;
-   if(c.type==="borrow")return this.held(1-i).length&&attackOK?20:0;
+   if(c.type==="borrow")return canBorrow&&p.attacks&&(damage>=opp.hp||opp.hand.length<=1||damage>=2)?12+damage*2:0;
   }
   return 0;
  }

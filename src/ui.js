@@ -268,9 +268,10 @@ function historyMarkup(){
  }
  return turns.reverse().map(g=>'<section class="history-turn"><h3>'+(g.turn?'Turn '+g.turn+' · '+(g.side===0?'You':'Opponent'):'Opening hands')+'</h3><ul>'+g.lines.map(l=>'<li class="'+(l.tone||'')+'">'+esc(l.text)+'</li>').join("")+'</ul></section>').join("");
 }
-function gearPrompt(key,meta){
+function gearPrompt(key){
  if(key==="equip")return "Equip one item";
- if(key==="target_equipment")return meta.type==="borrow"?"Borrow one item":"Disarm one item";
+ if(key==="target_equipment")return "Disarm one item";
+ if(key==="return_equipment")return "Return an equipped item";
  return "";
 }
 function gearOptions(options){
@@ -283,7 +284,7 @@ function gearOptions(options){
 }
 function responseMarkup(){
  const {meta,options,key}=pending;
- if(gearPrompt(key,meta))return gearOptions(options);
+ if(gearPrompt(key))return gearOptions(options);
  const subtitle=key==="counter"?"":key==="dodge"&&meta.attack?meta.damage+" damage · "+meta.needed+" Dodge"+(meta.needed===1?"":"s")+" needed.":meta.subtitle;
  const current=game.log.findLast(l=>l.action&&l.turn===game.turnNo);
  const context=meta.context||((!["exchange","berserker"].includes(key)&&current)?(current.action.actor===0?'Your play':'Opponent’s play')+' · '+current.action.title:'Turn '+game.turnNo);
@@ -300,11 +301,11 @@ let recordVersion="";
 function renderRecord(){
  const showingChoice=!!pending&&!historyOpen;
  const preview=selectedCard();
- const gearTitle=showingChoice?gearPrompt(pending.key,pending.meta):"";
+ const gearTitle=showingChoice?gearPrompt(pending.key):"";
  const record=document.getElementById("recordList");
  const panel=record.closest(".chronicle");
  panel.classList.toggle("has-choice",showingChoice);
- panel.classList.toggle("card-selection",showingChoice&&(pending.meta.multiple||["equip","target_equipment","berserker"].includes(pending.key)));
+ panel.classList.toggle("card-selection",showingChoice&&(Boolean(gearTitle)||pending.meta.multiple||pending.key==="berserker"));
  record.setAttribute("aria-label",historyOpen?"Turn-by-turn battle history":preview?"Card details and recent plays":"Recent plays");
  document.getElementById("responseArea").hidden=!showingChoice;
  document.getElementById("responseArea").setAttribute("aria-labelledby",gearTitle?"recordTitle":"responseTitle");
@@ -517,7 +518,7 @@ function showEquipment(uid,viewer=0){
 }
 function showRules(){
  const refs=(items)=>items.map(c=>'<div class="reference"><strong>'+esc(c.name)+'</strong><p>'+esc(c.rules)+'</p></div>').join("");
- openInfo('<div class="rules"><h2>How to play</h2><p><strong>Win by reducing the opponent to 0 HP</strong> when they cannot rescue themselves.</p><h3>Challenge mode</h3><p>Beat all six challengers to unlock the Quartermaster for future games in this browser. Your hero, current HP, hand and equipment carry between duels. After each of the first five wins, choose to heal 1 HP or draw 2 cards. Each new opponent starts fresh. Temporary seals, attack bonuses and borrowed equipment clear between duels. The player starts each new duel and receives the normal turn draw. A defeat ends the run.</p><h3>Build your hero</h3><p>Choose one hero and four different equipment cards. Your hero is revealed immediately. Equipment stays hidden until a Purchase equips it.</p><h3>Your turn</h3><p>Draw two cards. Use any number of tactics and available abilities. Make one normal Attack: any hand card can become a basic 1-damage Attack. End your turn and discard down to five cards.</p><h3>Responding</h3><p>Dodge stops an Attack. Powerful Attack requires two Dodges; a partial defence does not reduce damage. Counter cancels a tactic, including another Counter. Hero and equipment abilities cannot be Countered.</p><h3>Healing and Whisky</h3><p>Heal restores HP during your turn, or at 0 HP and below on either turn. Whisky boosts all your Attacks for the current turn, or rescues you in an emergency. Multiple Whisky bonuses stack. Heal Seal blocks Heal use, while Whisky can still rescue you.</p><h3>Equipment</h3><p>Each Purchase equips one of your remaining prepared items. There is no Purchase play limit. Disarm returns an item to its owner&#39;s reserve unless they discard two cards. Borrowed equipment still in play returns at the end of the borrowing turn. A thrown Ninja Star is spent for the duel or Challenge run.</p><h3>Timing</h3><p>Seals expire at the end of the affected player&#39;s next turn. Shield can prevent an event dealing exactly 1 damage. Blood Coin and Blood Axe resolve their benefits when Shield covers the payment. The direct HP loss from reversing Blood Curse bypasses Shield. Sentinel reacts to damage actually dealt, before emergency healing. Trickster swaps hands after resolving damage and emergency healing if they survive, including when Shield prevents the damage.</p><details><summary>Hero abilities</summary>'+refs(DATA.heroes)+'</details><details><summary>'+DATA.equipment.length+' equipment cards</summary>'+refs(DATA.equipment)+'</details><details><summary>Shared deck / 60 cards</summary>'+refs(DATA.shared_deck)+'</details><p class="tiny-note">Prototype v1 / local AI opponent / no accounts or network required in the downloaded HTML.</p></div>');
+ openInfo('<div class="rules"><h2>How to play</h2><p><strong>Win by reducing the opponent to 0 HP</strong> when they cannot rescue themselves.</p><h3>Challenge mode</h3><p>Beat all six challengers to unlock the Quartermaster for future games in this browser. Your hero, current HP, hand and equipment carry between duels. After each of the first five wins, choose to heal 1 HP or draw 2 cards. Each new opponent starts fresh. Temporary seals and attack bonuses clear between duels. The player starts each new duel and receives the normal turn draw. A defeat ends the run.</p><h3>Build your hero</h3><p>Choose one hero and four different equipment cards. Your hero is revealed immediately. Equipment stays hidden until a Purchase equips it.</p><h3>Your turn</h3><p>Draw two cards. Use any number of tactics and available abilities. Make one normal Attack: any hand card can become a basic 1-damage Attack. End your turn and discard down to five cards.</p><h3>Responding</h3><p>Dodge stops an Attack. Powerful Attack requires two Dodges; a partial defence does not reduce damage. Counter cancels a tactic, including another Counter. Hero and equipment abilities cannot be Countered.</p><h3>Healing and Whisky</h3><p>Heal restores HP during your turn, or at 0 HP and below on either turn. Whisky boosts all your Attacks for the current turn, or rescues you in an emergency. Multiple Whisky bonuses stack. Heal Seal blocks Heal use, while Whisky can still rescue you.</p><h3>Equipment</h3><p>Each Purchase equips one of your remaining prepared items. There is no Purchase play limit. Disarm returns an equipped item to its owner&#39;s reserve unless the opponent discards a Dodge or Powerful Dodge. Borrow returns one of your equipped items to its owner&#39;s reserve and makes an extra basic Attack. A thrown Ninja Star is spent for the duel or Challenge run.</p><h3>Timing</h3><p>Seals expire at the end of the affected player&#39;s next turn. Shield can prevent an event dealing exactly 1 damage. Blood Coin and Blood Axe resolve their benefits when Shield covers the payment. The direct HP loss from reversing Blood Curse bypasses Shield. Sentinel reacts to damage actually dealt, before emergency healing. Trickster swaps hands after resolving damage and emergency healing if they survive, including when Shield prevents the damage.</p><details><summary>Hero abilities</summary>'+refs(DATA.heroes)+'</details><details><summary>'+DATA.equipment.length+' equipment cards</summary>'+refs(DATA.equipment)+'</details><details><summary>Shared deck / 60 cards</summary>'+refs(DATA.shared_deck)+'</details><p class="tiny-note">Prototype v1 / local AI opponent / no accounts or network required in the downloaded HTML.</p></div>');
 }
 async function startMatch(){
  if(setup.gear.length!==4||!DuelEngine.heroAvailable(heroBy[setup.hero],challengeCleared))return;

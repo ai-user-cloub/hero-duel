@@ -47,9 +47,9 @@ test("gear prompts pair each choice with a matching inspect control without reve
   assert.ok(markup.includes('data-inspect="'+idx+'" aria-label="Inspect '+item.name));
  });
  assert.ok(!markup.includes(gear[4].id));
- assert.equal(ctx.gearPrompt("target_equipment",{type:"borrow"}),"Borrow one item");
- assert.equal(ctx.gearPrompt("target_equipment",{type:"disarm"}),"Disarm one item");
- assert.equal(ctx.gearPrompt("exchange",{}),"");
+ assert.equal(ctx.gearPrompt("return_equipment"),"Return an equipped item");
+ assert.equal(ctx.gearPrompt("target_equipment"),"Disarm one item");
+ assert.equal(ctx.gearPrompt("exchange"),"");
 });
 test("HTML download reconstructs a standalone fresh-start copy",async()=>{
  const html=read("dist/index.html"),blocks=scripts(html),style=html.match(/<style id="game-style">([\s\S]*?)<\/style>/)[1],parts={"game-style":style};
