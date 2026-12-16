@@ -223,7 +223,7 @@
       "slug": "shield",
       "name": "Shield",
       "category": "equipment",
-      "rules": "When you would lose exactly 1 HP, you may disarm Shield to prevent it. This includes Blood Coin and Blood Axe.",
+      "rules": "When you would take exactly 1 damage, you may disarm Shield to prevent it. Shield can also cover the 1 HP cost of Blood Coin or Blood Axe.",
       "art": "art/equipment/shield.png",
       "copies_per_player": 1
     }
@@ -335,7 +335,7 @@
       "name": "Blood Curse",
       "category": "tactic",
       "copies": 4,
-      "rules": "Your opponent may discard a Heal. If they do, you lose 1 HP. Otherwise, they take 1 damage.",
+      "rules": "Your opponent may discard a Heal to make you lose 1 HP directly. Otherwise, they take 1 damage.",
       "can_play_as_attack": true,
       "art": "art/shared/blood_curse.png"
     },
@@ -385,11 +385,12 @@
     "Hero abilities and equipment effects are not tactic cards and cannot be cancelled by Counter.",
     "Emergency healing pauses defeat at 0 HP or below; recover above 0 HP to survive.",
     "Blood Coin and Blood Axe each require at least 2 HP to activate. They grant their benefits when Shield covers the HP cost.",
-    "Shield returns face up to its owner's reserve when it prevents exactly 1 HP loss. Resolve the rest of the action as usual.",
+    "Shield returns face up to its owner's reserve when it prevents damage or covers a cost. Resolve the rest of the action as usual.",
     "Disarmed equipment returns face up to its owner's reserve and can be equipped again with Purchase.",
     "Discarded Ninja Stars are spent for the rest of the duel or Challenge run. The hand card used with Ninja Star is the Attack card.",
     "Borrowed equipment still in play returns at the end of the borrowing player's turn, including through Purchase Seal.",
     "Heal Seal blocks the Heal card use, not Whisky rescue. A Heal discarded to Blood Curse is not played.",
+    "The direct HP loss from reversing Blood Curse with Heal bypasses Shield.",
     "Converted Alchemist cards count as their declared type for equipment and seals.",
     "Sentinel triggers when damage is actually dealt, before emergency healing.",
     "Duelist recovers one physical card if an Attack or Dodge was made with two cards.",

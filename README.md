@@ -28,7 +28,7 @@ Select Challenge / 6 heroes on the setup screen. Defeat Berserker, Sentinel, Due
 ## Prototype defaults and rulings
 Heroes start with 6 HP and four cards. Draw two cards each turn and discard down to five at the end of the turn. Twin Blades and Ninja Star can each grant a basic Attack in addition to the one normal Attack.
 Disarm returns equipment to its original owner's reserve. Borrowed equipment still in play returns at the end of the turn, including through Purchase Seal.
-Shield prevents an event costing exactly 1 HP and returns to its owner's reserve. The rest of the action resolves. Blood Coin and Blood Axe each require at least 2 HP to activate, and Shield can cover either cost. Trickster swaps hands after resolving the damage and any rescue if they survive, including when they use Shield. Sentinel triggers on damage actually dealt.
+Shield can prevent an event dealing exactly 1 damage and returns to its owner's reserve. Blood Coin and Blood Axe each require at least 2 HP to activate, and Shield can cover either cost. If a discarded Heal reverses Blood Curse, the direct HP loss to the caster bypasses Shield. Trickster swaps hands after resolving the damage and any rescue if they survive, including when they use Shield. Sentinel triggers on damage actually dealt.
 Ninja Star spends the equipped item and one hand card for an extra basic Attack. The hand card becomes the Attack card. The discarded item is spent for the rest of the duel or Challenge run.
 A Powerful Dodge steals when used against an Attack; it does not steal against Borrow. A stolen Dodge can be used as the second response to a Powerful Attack.
 A Duelist recovers one physical card from a combined Twin Blades Attack or Buckler Dodge.

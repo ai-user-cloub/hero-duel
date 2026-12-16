@@ -241,7 +241,7 @@ class Game{
   if(attack&&this.turn!==i)for(const e of this.held(i,"padded_armour")){
    if(n>=2&&!this.used(e,"armour")){this.mark(e,"armour");n--;this.note("Padded Armour reduces the Attack damage by 1.");}
   }
-  if(n===1&&await this.offerShield(i,shieldFollowUp))return {amount:0};
+  if(!loss&&n===1&&await this.offerShield(i,shieldFollowUp))return {amount:0};
   this.players[i].hp-=n;this.note(this.name(i)+" lost "+n+" HP ("+this.players[i].hp+"/"+this.players[i].maxHp+" HP).",{tone:"loss"});this.emit("hp",{player:i,amount:-n});
   if(!loss&&n>0&&this.players[i].hero==="sentinel"){
    const options=[{id:"draw",label:"Draw one card from the deck"}];
@@ -449,7 +449,7 @@ class Game{
     const response=await this.dodge(opp,1,{borrow:true,attack:false,damage:0,item:targetItem});this.finish(response.cards);
     if(!response.blocked){targetItem.equippedTo=i;targetItem.returnTurn=this.turnNo;this.note(this.name(i)+" borrowed "+this.gearDefs[targetItem.slug].name+" until the end of the turn.");}else this.note("Borrow was blocked.");
    }else if(type==="blood_curse"){
-    const opts=this.players[opp].hand.filter(x=>x.type==="heal").map(card=>({id:card.uid,label:"Discard Heal: opponent loses 1 HP",card,heal:true}));opts.push({id:"damage",label:"Take 1 damage"});
+    const opts=this.players[opp].hand.filter(x=>x.type==="heal").map(card=>({id:card.uid,label:"Discard Heal · caster loses 1 HP",card,heal:true}));opts.push({id:"damage",label:"Take 1 damage"});
     const o=opts.length===1?opts[0]:await this.choose(opp,"curse",opts,{title:"Blood Curse",subtitle:"Discarding Heal is allowed even while Heal is sealed."});
     if(o.id==="damage")await this.damage(opp,1,{source:i});else {this.discardHand(opp,[o.card.uid]);this.note(this.name(opp)+" discarded Heal to reverse Blood Curse.");await this.damage(i,1,{loss:true,source:opp});}
    }else if(["attack_seal","heal_seal","purchase_seal"].includes(type)){

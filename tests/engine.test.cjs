@@ -132,21 +132,26 @@ test("Counter chains preserve Purchase and only successful Counter Charm draws",
 test("cancelled Purchase reveals no equipment",async()=>{const choose=(i,k,o,m,g)=>k==="counter"?(o.find(x=>x.counter)||o.find(x=>x.id==="pass")):base(i,k,o,m,g);const g=await fixture({decide:choose});hands(g,["purchase"],["counter"]);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.held(0).length,0);assert.ok(g.items.filter(x=>x.owner===0).every(x=>!x.known));});
 test("multiple Purchases work in one turn; Merchant Seal draws two for another item",async()=>{const choose=(i,k,o,m,g)=>k==="equip"?(o.find(x=>x.item.slug==="merchants_seal")||o[0]):base(i,k,o,m,g);const g=await fixture({decide:choose});g.items.find(e=>e.owner===0).slug="merchants_seal";hands(g,["purchase","purchase"],[]);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.players[0].hand.length,1);await g.act(0,{kind:"tactic",uid:uid(g,0,"purchase")});assert.equal(g.players[0].hand.length,2);assert.equal(g.held(0).length,2);});
 test("Scholar Tome triggers after two tactics resolved while equipped",async()=>{const g=await fixture();const tome=equip(g,0,"scholars_tome");hands(g,["resupply","disrupt"],["purchase"]);await g.act(0,{kind:"tactic",uid:uid(g,0,"resupply")});const n=g.players[0].hand.length;await g.act(0,{kind:"tactic",uid:uid(g,0,"disrupt")});assert.equal(g.players[0].hand.length,n);assert.ok(g.used(tome,"tome"));});
-test("Reversing Blood Curse spends Heal under Heal Seal even when Shield prevents the caster's loss",async()=>{
- const choose=(i,k,options)=>k==="curse"?options.find(o=>o.heal):k==="shield"?"yes":base(i,k,options);
- for(const useShield of [true,false]){
-  const g=await fixture({h0:"sentinel",decide:choose});
-  const shield=useShield?equip(g,0,"shield"):null;
-  hands(g,["blood_curse"],["heal"]);
-  g.players[1].seals.heal=1;
-  const heal=uid(g,1,"heal");
-  await g.act(0,{kind:"tactic",uid:uid(g,0,"blood_curse")});
-  assert.equal(g.players[0].hp,useShield?6:5);
-  assert.equal(g.players[0].hand.length,0);
-  assert.equal(g.players[1].hp,6);
-  assert.ok(g.discard.some(c=>c.uid===heal));
-  if(useShield)assert.ok(g.reserves(0).includes(shield));
- }
+test("Reversing Blood Curse spends Heal under Heal Seal and bypasses the caster's Shield",async()=>{
+ const choices=[];
+ const decide=(i,k,options)=>{
+  choices.push(k);
+  if(k==="curse")return options.find(o=>o.heal);
+  if(k==="shield")return "yes";
+  return base(i,k,options);
+ };
+ const g=await fixture({h0:"sentinel",decide});
+ const shield=equip(g,0,"shield");
+ hands(g,["blood_curse"],["heal"]);
+ g.players[1].seals.heal=1;
+ const heal=uid(g,1,"heal");
+ await g.act(0,{kind:"tactic",uid:uid(g,0,"blood_curse")});
+ assert.deepEqual(choices,["curse"]);
+ assert.equal(g.players[0].hp,5);
+ assert.equal(g.players[0].hand.length,0);
+ assert.equal(g.players[1].hp,6);
+ assert.equal(shield.equippedTo,0);
+ assert.ok(g.discard.some(c=>c.uid===heal));
 });
 test("Alchemist rescues through Heal Seal by converting Heal to Whisky",async()=>{const g=await fixture({h0:"alchemist",h1:"berserker"});equip(g,0,"whisky_flask");hands(g,["heal"],["counter"]);g.players[0].hp=2;g.players[0].seals.heal=1;g.turn=1;await g.act(1,{kind:"attack",uid:uid(g,1,"counter")});assert.equal(g.over,false);assert.equal(g.players[0].hp,1);assert.equal(g.players[0].hand.length,1);});
 test("all three seals last through the target's next turn",async()=>{const g=await fixture();hands(g,["attack_seal","heal_seal","purchase_seal"],[]);for(const type of ["attack_seal","heal_seal","purchase_seal"])await g.act(0,{kind:"tactic",uid:uid(g,0,type)});await g.endTurn(0);assert.ok(g.seal(1,"attack")&&g.seal(1,"heal")&&g.seal(1,"purchase"));assert.ok(!g.actions(1).some(a=>["attack","powerful","heal"].includes(a.kind)));await g.endTurn(1);assert.equal(Object.keys(g.players[1].seals).length,0);});
